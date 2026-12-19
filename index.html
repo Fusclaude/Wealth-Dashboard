@@ -823,7 +823,7 @@ tr:nth-child(even) td { background: #192433; }
 
     <div style="margin-bottom:14px">
       <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
-        <span>Expected Annual Return (shares/super)</span><span id="lv-expectedReturn-val" style="color:var(--blue);font-weight:600"></span>
+        <span>Expected Annual Return (liquid savings/super)</span><span id="lv-expectedReturn-val" style="color:var(--blue);font-weight:600"></span>
       </div>
       <input type="range" id="lv-expectedReturn" min="0" max="12" step="0.5" oninput="updateLever('expectedReturn',this.value)" style="width:100%">
     </div>
@@ -837,24 +837,49 @@ tr:nth-child(even) td { background: #192433; }
 
     <div style="margin-bottom:14px">
       <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
-        <span>Share Dividend Yield</span><span id="lv-shareDividendYield-val" style="color:var(--blue);font-weight:600"></span>
+        <span>Share Growth Rate (capital)</span><span id="lv-shareGrowthRate-val" style="color:var(--blue);font-weight:600"></span>
       </div>
-      <input type="range" id="lv-shareDividendYield" min="0" max="8" step="0.25" oninput="updateLever('shareDividendYield',this.value)" style="width:100%">
-      <p style="font-size:.65rem;color:var(--txt3);margin-top:3px">Income on top of Property Growth / Expected Return above — doesn't reduce the share balance.</p>
+      <input type="range" id="lv-shareGrowthRate" min="0" max="12" step="0.5" oninput="updateLever('shareGrowthRate',this.value)" style="width:100%">
     </div>
 
     <div style="margin-bottom:14px">
       <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
-        <span>Expected Inflation</span><span id="lv-inflationRate-val" style="color:var(--blue);font-weight:600"></span>
+        <span>Share Dividend Yield (income)</span><span id="lv-shareDividendYield-val" style="color:var(--blue);font-weight:600"></span>
+      </div>
+      <input type="range" id="lv-shareDividendYield" min="0" max="8" step="0.25" oninput="updateLever('shareDividendYield',this.value)" style="width:100%">
+      <p style="font-size:.65rem;color:var(--txt3);margin-top:3px">Income across your whole portfolio, on top of Share Growth Rate above — doesn't reduce the share balance.</p>
+    </div>
+
+    <div style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
+        <span>Expected Inflation (expenses)</span><span id="lv-inflationRate-val" style="color:var(--blue);font-weight:600"></span>
       </div>
       <input type="range" id="lv-inflationRate" min="0" max="10" step="0.25" oninput="updateLever('inflationRate',this.value)" style="width:100%">
     </div>
 
     <div style="margin-bottom:14px">
+      <div style="font-size:.68rem;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Monthly Rent — per property (income)</div>
       <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
-        <span>Monthly Rent (income)</span><span id="lv-rent-val" style="color:var(--blue);font-weight:600"></span>
+        <span>Acacia House</span><span id="lv-rentAcaciaHouse-val" style="color:var(--blue);font-weight:600"></span>
       </div>
-      <input type="range" id="lv-rent" min="0" max="5000" step="50" oninput="updateLever('rent',this.value)" style="width:100%">
+      <input type="range" id="lv-rentAcaciaHouse" min="0" max="5000" step="50" oninput="updateLever('rentAcaciaHouse',this.value)" style="width:100%;margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
+        <span>Ben Nevis</span><span id="lv-rentBenNevis-val" style="color:var(--blue);font-weight:600"></span>
+      </div>
+      <input type="range" id="lv-rentBenNevis" min="0" max="5000" step="50" oninput="updateLever('rentBenNevis',this.value)" style="width:100%;margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
+        <span>Warilla Unit</span><span id="lv-rentWarillaUnit-val" style="color:var(--blue);font-weight:600"></span>
+      </div>
+      <input type="range" id="lv-rentWarillaUnit" min="0" max="5000" step="50" oninput="updateLever('rentWarillaUnit',this.value)" style="width:100%">
+      <p style="font-size:.65rem;color:var(--txt3);margin-top:3px">Split per property so selling one correctly drops only its share of rent. Defaults are a 50/50 guess from your tracked combined rent — correct them above or on the Add page.</p>
+    </div>
+
+    <div style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
+        <span>Rental Increase Rate</span><span id="lv-rentalIncreaseRate-val" style="color:var(--blue);font-weight:600"></span>
+      </div>
+      <input type="range" id="lv-rentalIncreaseRate" min="0" max="10" step="0.25" oninput="updateLever('rentalIncreaseRate',this.value)" style="width:100%">
+      <p style="font-size:.65rem;color:var(--txt3);margin-top:3px">Escalates each property's rent every year — separate from general inflation above.</p>
     </div>
 
     <div style="margin-bottom:14px">
@@ -864,19 +889,43 @@ tr:nth-child(even) td { background: #192433; }
       <input type="range" id="lv-monthlySavings" min="0" max="20000" step="100" oninput="updateLever('monthlySavings',this.value)" style="width:100%">
     </div>
 
-    <div>
+    <div style="margin-bottom:14px">
       <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
         <span>Assumed Remaining Loan Term</span><span id="lv-loanTermYears-val" style="color:var(--blue);font-weight:600"></span>
       </div>
       <input type="range" id="lv-loanTermYears" min="1" max="30" step="1" oninput="updateLever('loanTermYears',this.value)" style="width:100%">
       <p style="font-size:.65rem;color:var(--txt3);margin-top:3px">Same term assumed for every tracked loan — used to amortize each one at its own interest rate below.</p>
     </div>
+
+    <div style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
+        <span>Capital Gains Tax Rate</span><span id="lv-cgtRate-val" style="color:var(--blue);font-weight:600"></span>
+      </div>
+      <input type="range" id="lv-cgtRate" min="0" max="50" step="1" oninput="updateLever('cgtRate',this.value)" style="width:100%">
+    </div>
+
+    <div style="margin-bottom:14px">
+      <div style="font-size:.68rem;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Strategy: fund retirement shortfalls by</div>
+      <div class="type-row" style="margin:0">
+        <button class="type-btn active" id="as-off" onclick="setAutoSellShares(false)">Property sales only</button>
+        <button class="type-btn"        id="as-on"  onclick="setAutoSellShares(true)">Also auto-sell shares as needed</button>
+      </div>
+      <p style="font-size:.65rem;color:var(--txt3);margin-top:6px">When on, a shortfall still draws liquid savings and offsets first, then sells just enough shares (net of CGT) to cover that year — not a lump sum. Scheduled sales below always happen regardless.</p>
+    </div>
+
+    <div>
+      <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
+        <span>Assumed Cost Base (% of sale value)</span><span id="lv-costBasePct-val" style="color:var(--blue);font-weight:600"></span>
+      </div>
+      <input type="range" id="lv-costBasePct" min="0" max="100" step="5" oninput="updateLever('costBasePct',this.value)" style="width:100%">
+      <p style="font-size:.65rem;color:var(--txt3);margin-top:3px">Used for both the CGT rate above: the rest of the sale value is treated as taxable gain.</p>
+    </div>
   </div>
 
   <div class="card">
     <div class="card-title">📅 Scheduled Asset Sales</div>
     <p style="font-size:.7rem;color:var(--txt3);margin-bottom:10px">
-      Schedule a future sale of a tracked property or share holding. Proceeds pay off its linked loan first (if any), with the remainder added to your liquid savings in the projection below. No CGT or other tax is modelled.
+      Schedule a future sale of a tracked property or share holding. CGT (Capital Gains Tax Rate / Assumed Cost Base levers) is deducted first, then proceeds pay off its linked loan (if any), with the remainder added to your liquid savings in the projection below. Selling a property also zeroes its rent income from that year on.
     </p>
     <div id="fire-sales-list" style="margin-bottom:10px"></div>
     <div class="date-strip" style="margin-bottom:0">
@@ -892,7 +941,7 @@ tr:nth-child(even) td { background: #192433; }
 
   <div class="card">
     <div class="card-title">Projected Net Worth (with levers &amp; sales)</div>
-    <p style="font-size:.7rem;color:var(--txt3);margin-bottom:10px">Shares/super grow at Expected Return, properties at Property Growth Rate. Shares also pay Dividend Yield and your tracked Rent is collected as income — both land in liquid savings on top of capital growth. Each tracked loan amortizes at its own rate (Home/Investment Loan Interest Rate) over your assumed term, net of its linked offset account (held constant). Savings, dividends and rent accumulate in liquid savings; expenses, loan repayments and one-offs draw it down. <strong>Super is locked until both of you are 60</strong> — a retirement shortfall before then must come from liquid savings only, and funds are considered run out even if super still has a balance. Scheduled sales convert property/share value to liquid funds and pay off their linked loan. No CGT or other tax is modelled.</p>
+    <p style="font-size:.7rem;color:var(--txt3);margin-bottom:10px">Liquid savings and super grow at Expected Return; properties at Property Growth Rate; shares at Share Growth Rate. Work income, dividends and each property's own rent (escalating at Rental Increase Rate) all count as income; expenses, loan repayments and one-offs count as outflows. In a <strong>surplus</strong> year, the extra first tops up your loan offsets (highest-rate loan first) to cut interest, then spills into liquid savings. In a <strong>shortfall</strong> year, liquid savings is drawn first, then offsets (lowest-rate loan first), then — if "Auto-sell shares" is on — just enough shares net of CGT, then super once both of you are 60+. <strong>Super is locked until then</strong> — a shortfall before that must come from savings, offsets or shares, and funds are considered run out even if super still has a balance. When a loan is fully paid off, its offset sweeps into liquid savings. Scheduled sales pay CGT, then pay off their linked loan, with the remainder to liquid savings.</p>
     <div class="chart-box" style="height:200px"><canvas id="ch-fire-proj"></canvas></div>
   </div>
 
@@ -1008,7 +1057,10 @@ const DEFAULT_LABELS = {
   warillaUnit:      'Warilla Unit',
   invInterestRate:  'Investment Loan Interest Rate (%)',
   hlInterestRate:   'Home Loan Interest Rate (%)',
-  rent:             'Monthly Rent ($)',
+  rent:             'Monthly Rent ($) — legacy, superseded by per-property rent below',
+  rentAcaciaHouse:  'Acacia House — Monthly Rent ($)',
+  rentBenNevis:     'Ben Nevis — Monthly Rent ($)',
+  rentWarillaUnit:  'Warilla Unit — Monthly Rent ($)',
   salaryAfterTax:   'Salary After Tax (annual $)',
   monthlyExpenses:  'Monthly Living Expenses ($)',
   monthlySavings:   'Est. Monthly Savings/Investing ($)',
@@ -1017,7 +1069,11 @@ const DEFAULT_LABELS = {
   inflationRate:    'Expected Inflation Rate (%)',
   propertyGrowth:   'Property Growth Rate (%)',
   loanTermYears:    'Assumed Remaining Loan Term (years)',
-  shareDividendYield: 'Share Dividend Yield (%)',
+  shareGrowthRate:  'Share Growth Rate — capital (%)',
+  shareDividendYield: 'Share Dividend Yield — income (%)',
+  rentalIncreaseRate: 'Rental Increase Rate (%)',
+  cgtRate:          'Capital Gains Tax Rate (%)',
+  costBasePct:      'Assumed Cost Base (% of Sale Value)',
   johnAge:          "John's Current Age",
   johnRetireAge:    "John's Retirement Age",
   rheaAge:          "Rhea's Current Age",
@@ -1068,8 +1124,8 @@ const ALL_INPUT_VARS = [
   'leOffsetShares','bnInvOffset','bnHomeLoanOffset',
   'collManagedFund','collJohnSuper','collRheaSuper','ausSuper','art','ausUnity',
   'miscShares','acaciaHouse','benNevis','warillaUnit',
-  'invInterestRate','hlInterestRate','rent','salaryAfterTax',
-  'monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareDividendYield','johnAge','johnRetireAge','rheaAge','rheaRetireAge'
+  'invInterestRate','hlInterestRate','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','salaryAfterTax',
+  'monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','cgtRate','costBasePct','johnAge','johnRetireAge','rheaAge','rheaRetireAge'
 ];
 
 function evalFormulas(inputRow) {
@@ -1369,9 +1425,15 @@ function renderFireChart() {
 //  simulation driven by on-page sliders. Pure what-if: never written
 //  back to RAW/Drive.
 // ══════════════════════════════════════════════════════════════════
-const LEVER_KEYS = ['johnAge','johnRetireAge','rheaAge','rheaRetireAge','monthlyExpenses','retireSpendPct','expectedReturn','propertyGrowth','shareDividendYield','rent','inflationRate','monthlySavings','loanTermYears'];
+const LEVER_KEYS = ['johnAge','johnRetireAge','rheaAge','rheaRetireAge','monthlyExpenses','retireSpendPct','expectedReturn','propertyGrowth','shareGrowthRate','shareDividendYield','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','rentalIncreaseRate','inflationRate','monthlySavings','loanTermYears','cgtRate','costBasePct'];
 let fireLevers = null;
 let fireRetireTrigger = 'both';
+// "Sell shares as needed" strategy: ON means a retirement shortfall (after
+// liquid/dividends/rent, before super) is met by selling only as many
+// shares as that year needs, net of CGT — not a lump sum. Scheduled
+// property/share sales (below) are independent of this and always lump-sum.
+// Ephemeral like fireRetireTrigger — never written to RAW/Drive.
+let fireAutoSellShares = false;
 // Per-calendar-year overrides from the editable table below: { [year]: { expenses?, oneOff? } }.
 // Pure what-if, like fireLevers/fireRetireTrigger — never written to RAW/Drive.
 let FIRE_OVERRIDES = {};
@@ -1380,9 +1442,9 @@ let FIRE_OVERRIDES = {};
 // sale proceeds pay off first. Used only for Scheduled Asset Sales below —
 // everything else (super, offsets, misc) stays pooled as "other".
 const PROPERTY_ASSETS = [
-  { key:'acaciaHouse', loanKey:'acaciaInvLoan' },
-  { key:'benNevis',    loanKey:'bnHomeLoan' },
-  { key:'warillaUnit', loanKey:null },
+  { key:'acaciaHouse', loanKey:'acaciaInvLoan', rentKey:'rentAcaciaHouse' },
+  { key:'benNevis',    loanKey:'bnHomeLoan',    rentKey:'rentBenNevis' },
+  { key:'warillaUnit', loanKey:null,            rentKey:'rentWarillaUnit' },
 ];
 const SHARE_ASSETS = [
   { key:'collManagedFund' }, { key:'ausUnity' }, { key:'miscShares' },
@@ -1459,6 +1521,13 @@ function setRetireTrigger(v) {
   renderFireProjection();
 }
 
+function setAutoSellShares(v) {
+  fireAutoSellShares = v;
+  document.getElementById('as-off')?.classList.toggle('active', v === false);
+  document.getElementById('as-on')?.classList.toggle('active', v === true);
+  renderFireProjection();
+}
+
 function getFireLeverRow() {
   const last = DATA[DATA.length-1];
   if (!fireLevers) {
@@ -1471,11 +1540,22 @@ function getFireLeverRow() {
       retireSpendPct:  100,
       expectedReturn:  last.expectedReturn || 7,
       propertyGrowth:  last.propertyGrowth || 4,
+      shareGrowthRate: last.shareGrowthRate || 5,
       shareDividendYield: last.shareDividendYield || 3.5,
-      rent:            last.rent || 0,
+      // New per-property rent fields default from themselves once saved;
+      // until then, split the legacy combined `rent` field between the two
+      // investment properties (Acacia House, Warilla Unit) and assume $0
+      // for Ben Nevis (the owner-occupied home loan property) — a starting
+      // guess the user can correct via sliders or the Add page.
+      rentAcaciaHouse: last.rentAcaciaHouse != null ? last.rentAcaciaHouse : (last.rent||0)/2,
+      rentBenNevis:    last.rentBenNevis != null ? last.rentBenNevis : 0,
+      rentWarillaUnit: last.rentWarillaUnit != null ? last.rentWarillaUnit : (last.rent||0)/2,
+      rentalIncreaseRate: last.rentalIncreaseRate || 3,
       inflationRate:   last.inflationRate || 2.5,
       monthlySavings:  last.monthlySavings || 0,
       loanTermYears:   last.loanTermYears || 25,
+      cgtRate:         last.cgtRate != null ? last.cgtRate : 23.5,
+      costBasePct:     last.costBasePct != null ? last.costBasePct : 40,
     };
   }
   const swr = last.swr || 4;
@@ -1490,11 +1570,18 @@ function getFireLeverRow() {
     monthlySavings: fireLevers.monthlySavings,
     expectedReturn: fireLevers.expectedReturn,
     propertyGrowth: fireLevers.propertyGrowth,
+    shareGrowthRate: fireLevers.shareGrowthRate,
     shareDividendYield: fireLevers.shareDividendYield,
-    rent: fireLevers.rent,
+    rentAcaciaHouse: fireLevers.rentAcaciaHouse,
+    rentBenNevis: fireLevers.rentBenNevis,
+    rentWarillaUnit: fireLevers.rentWarillaUnit,
+    rentalIncreaseRate: fireLevers.rentalIncreaseRate,
     inflationRate: fireLevers.inflationRate,
     loanTermYears: fireLevers.loanTermYears,
+    cgtRate: fireLevers.cgtRate,
+    costBasePct: fireLevers.costBasePct,
     retireSpendPct: fireLevers.retireSpendPct,
+    salaryAfterTax: last.salaryAfterTax || 0,
     fireNumber,
   };
 }
@@ -1534,72 +1621,175 @@ function buildAssetPools(lastRow, termYears) {
 // conservative reading when one pool covers two people's accounts.
 const SUPER_ACCESS_AGE = 60;
 
+// Simplified AU CGT: gain = saleValue * (1 - costBasePct/100), taxed flat
+// at cgtRate. (Real CGT depends on actual purchase price/date and marginal
+// tax brackets with a 50% discount for assets held >12mo — this blends
+// that into two single levers rather than tracking per-asset cost bases.)
+function capitalGainsTax(saleValue, costBasePct, cgtRate) {
+  const gain = Math.max(0, saleValue * (1 - (costBasePct||0)/100));
+  return gain * ((cgtRate||0)/100);
+}
+
+// Sells only as much of the unsold share pool (in the order listed in
+// SHARE_ASSETS) as needed so the NET-of-CGT proceeds cover `neededNet` —
+// the "auto-sell shares for shortfall" strategy. Stops early if the whole
+// pool is exhausted first, in which case the returned net will be less
+// than neededNet and the shortfall continues down the waterfall (to super,
+// then funds-out).
+function sellSharesForNet(pools, neededNet, costBasePct, cgtRate) {
+  if (neededNet <= 0) return { grossSold: 0, tax: 0, net: 0 };
+  const k = (1 - (costBasePct||0)/100) * ((cgtRate||0)/100);
+  let remaining = neededNet / (1 - k);
+  let grossSold = 0;
+  for (const s of pools.shares) {
+    if (s.sold || remaining <= 0.01) continue;
+    const take = Math.min(s.value, remaining);
+    s.value -= take;
+    remaining -= take;
+    grossSold += take;
+    if (s.value <= 0.01) { s.value = 0; s.sold = true; }
+  }
+  const tax = capitalGainsTax(grossSold, costBasePct, cgtRate);
+  return { grossSold, tax, net: grossSold - tax };
+}
+
+// Surplus cash fills offsets before landing in liquid savings, so it
+// reduces loan interest immediately. `orderKeys` (highest-rate loan first)
+// is precomputed once per simulation since rates don't change over time.
+// Each offset is capped at its own loan's current balance — topping it up
+// further would save no more interest on that loan. Returns the leftover
+// that didn't fit anywhere, which the caller adds to liquid.
+function fillOffsets(pools, amount, orderKeys) {
+  let remaining = amount;
+  for (const k of orderKeys) {
+    if (remaining <= 0.01) break;
+    const loan = pools.loans[k];
+    if (!loan || !loan.offsetKey || loan.balance <= 0.01) continue;
+    const room = Math.max(0, loan.balance - (pools.offsets[loan.offsetKey]||0));
+    const add = Math.min(remaining, room);
+    if (add <= 0) continue;
+    pools.offsets[loan.offsetKey] = (pools.offsets[loan.offsetKey]||0) + add;
+    remaining -= add;
+  }
+  return remaining;
+}
+
+// Shortfall drains offsets lowest-rate loan first, preserving the
+// highest-value (most interest-saving) offset for as long as possible.
+// Money drawn this way pays for expenses directly — it never passes
+// through the liquid pool.
+function drainOffsets(pools, amount, orderKeys) {
+  let remaining = amount, drained = 0;
+  for (const k of orderKeys) {
+    if (remaining <= 0.01) break;
+    const loan = pools.loans[k];
+    if (!loan || !loan.offsetKey) continue;
+    const avail = pools.offsets[loan.offsetKey] || 0;
+    const take = Math.min(remaining, avail);
+    if (take <= 0) continue;
+    pools.offsets[loan.offsetKey] -= take;
+    remaining -= take;
+    drained += take;
+  }
+  return drained;
+}
+
 // Year-by-year: accumulate (grow + save) before retirement, draw down
 // liquid savings for expenses after. Properties grow at propertyGrowth;
-// shares and super both grow at expectedReturn (super gets no new
-// contributions modelled — a known simplification). Share holdings and
-// the tracked Monthly Rent also throw off income (dividend yield / rent)
-// every year regardless of retirement status, flowing into liquid savings
-// — on top of, not instead of, capital growth. Each tracked loan amortizes
-// at its own rate (home vs investment) over loanTermYears, net of its
-// linked offset account (held constant), deducted from liquid every year.
-// Expenses inflate every year at inflationRate (so does rent) and
-// additionally step to retireSpendPct of their then-current level once
-// retirement triggers (both partners retired, or either — per
-// fireRetireTrigger). Pre-SUPER_ACCESS_AGE, a retirement shortfall can
-// only be met from liquid savings, dividends or rent — NOT super, which
-// stays locked and keeps compounding untouched; once both are 60+, a
-// shortfall draws from super before counting as funds running out.
-// Scheduled sales convert a property/share's value to liquid funds in its
-// sale year, paying off its linked loan first. FIRE_OVERRIDES lets a given
-// calendar year's expense run-rate be overridden and/or a one-off amount
-// (positive or negative) added, for "what if this year is different"
-// exploration in the table below. No tax (incl. CGT) modelled.
+// shares grow at shareGrowthRate (capital only); liquid savings and super
+// both grow at expectedReturn (super gets no new contributions modelled —
+// a known simplification). Work income (salaryAfterTax) counts only in
+// years neither partner has retired, then drops to zero. Share holdings
+// also pay a separate Dividend Yield (income, doesn't reduce the share
+// balance) and each property pays its own tracked rent (income) until that
+// property is sold — both escalate at Rental Increase Rate, not general
+// inflation. Each tracked loan amortizes at its own rate (home vs
+// investment) over loanTermYears, net of its linked offset account.
+//
+// Every year's net cashflow = work income + dividends + rent − expenses −
+// loan repayments (+ monthly savings top-up, pre-retirement) ± one-off.
+// A SURPLUS year fills offsets (highest-rate loan first) before any
+// overflow lands in liquid savings — it doesn't just sit in liquid. A
+// SHORTFALL year draws liquid savings first, then offsets (lowest-rate
+// loan first, to preserve the most valuable offset longest), then — if
+// "Auto-Sell Shares" is on and retired — sells just enough shares (net of
+// CGT) to cover the rest, then super once both partners are
+// SUPER_ACCESS_AGE+ (pre-access, a shortfall can't touch super at all and
+// still counts as funds running out). The instant a loan's balance hits
+// zero, its linked offset — no longer serving any purpose — sweeps into
+// liquid savings once.
+//
+// Expenses inflate every year at inflationRate and additionally step to
+// retireSpendPct of their then-current level once retirement triggers
+// (both partners retired, or either — per fireRetireTrigger). Scheduled
+// sales (property or share) convert that asset's value to liquid funds in
+// its sale year net of CGT, paying off its linked loan first; selling a
+// property also permanently zeroes that property's rent income from then
+// on. FIRE_OVERRIDES lets a given calendar year's expense run-rate be
+// overridden and/or a one-off amount (positive or negative) added, for
+// "what if this year is different" exploration in the table below.
 function simulateFireProjection(row, lastRow, maxYears) {
   maxYears = maxYears || 60;
   const r = (row.expectedReturn || 7) / 100;
   const pg = (row.propertyGrowth || 4) / 100;
+  const sg = (row.shareGrowthRate || 0) / 100;
   const infl = (row.inflationRate || 0) / 100;
+  const rentInfl = (row.rentalIncreaseRate != null ? row.rentalIncreaseRate : row.inflationRate || 0) / 100;
   const divYield = (row.shareDividendYield || 0) / 100;
   const termYears = row.loanTermYears || 25;
+  const costBasePct = row.costBasePct, cgtRate = row.cgtRate;
   const pools = buildAssetPools(lastRow, termYears);
   let liquid = pools.liquid;
   let superBalance = pools.superBalance;
   let johnAge = row.johnAge, rheaAge = row.rheaAge;
   let expenses = row.monthlyExpenses * 12;
-  let rentAnnual = (row.rent || 0) * 12;
+  const propertyRent = {};
+  PROPERTY_ASSETS.forEach(p => { propertyRent[p.key] = (row[p.rentKey] || 0) * 12; });
   let retireStepApplied = false;
   const thisYear = new Date().getFullYear();
   const rows = [];
   let fundsOutAge = null;
+
+  const offsetKeysByRateDesc = Object.keys(pools.loans)
+    .filter(k => pools.loans[k].offsetKey)
+    .sort((a,b) => pools.loans[b].rate - pools.loans[a].rate);
+  const offsetKeysByRateAsc = [...offsetKeysByRateDesc].reverse();
 
   for (let i = 0; i < maxYears; i++) {
     const calYear = thisYear + i;
     const ov = FIRE_OVERRIDES[calYear];
     if (ov && ov.expenses != null) expenses = ov.expenses;
 
+    let cgtPaid = 0, sharesSoldGross = 0;
+
     FIRE_SALES.filter(s => s.year === calYear).forEach(sale => {
       if (sale.assetType === 'property') {
         const p = pools.properties.find(x => x.key === sale.assetKey);
         if (p && !p.sold) {
-          let proceeds = p.value;
+          const tax = capitalGainsTax(p.value, costBasePct, cgtRate);
+          cgtPaid += tax;
+          let proceeds = p.value - tax;
           const loan = p.loanKey ? pools.loans[p.loanKey] : null;
           if (loan) {
             const payoff = Math.min(proceeds, loan.balance);
             loan.balance -= payoff; proceeds -= payoff;
           }
           liquid += proceeds; p.sold = true; p.value = 0;
+          propertyRent[p.key] = 0; // sold: no more rent from this property
         }
       } else {
         const s = pools.shares.find(x => x.key === sale.assetKey);
-        if (s && !s.sold) { liquid += s.value; s.sold = true; s.value = 0; }
+        if (s && !s.sold) {
+          const tax = capitalGainsTax(s.value, costBasePct, cgtRate);
+          cgtPaid += tax; sharesSoldGross += s.value;
+          liquid += s.value - tax; s.sold = true; s.value = 0;
+        }
       }
     });
 
     // Income this year, on start-of-year balances — on top of capital growth.
     const shareIncome = pools.shares.reduce((a,s) => a + (s.sold ? 0 : s.value * divYield), 0);
-    const rentIncome = rentAnnual;
-    liquid += shareIncome + rentIncome;
+    const rentIncome = pools.properties.reduce((a,p) => a + (p.sold ? 0 : (propertyRent[p.key]||0)), 0);
 
     let interestTotal = 0, principalTotal = 0;
     Object.values(pools.loans).forEach(loan => {
@@ -1613,34 +1803,59 @@ function simulateFireProjection(row, lastRow, maxYears) {
     });
     const loanRepayTotal = interestTotal + principalTotal;
 
-    pools.properties.forEach(p => { if (!p.sold) p.value *= (1 + pg); });
-    pools.shares.forEach(s => { if (!s.sold) s.value *= (1 + r); });
-    liquid *= (1 + r);
-    superBalance *= (1 + r);
+    // A loan that just hit $0 no longer needs its offset — sweep it into
+    // liquid savings once (it stays 0 afterwards, so this never re-fires).
+    Object.values(pools.loans).forEach(loan => {
+      if (loan.balance <= 0.01 && loan.offsetKey && pools.offsets[loan.offsetKey] > 0) {
+        liquid += pools.offsets[loan.offsetKey];
+        pools.offsets[loan.offsetKey] = 0;
+      }
+    });
 
     const johnRet = johnAge >= row.johnRetireAge, rheaRet = rheaAge >= row.rheaRetireAge;
     const retired = fireRetireTrigger === 'both' ? (johnRet && rheaRet) : (johnRet || rheaRet);
     const superAccessible = johnAge >= SUPER_ACCESS_AGE && rheaAge >= SUPER_ACCESS_AGE;
+    if (retired && !retireStepApplied) { expenses *= (row.retireSpendPct || 100) / 100; retireStepApplied = true; }
 
-    if (retired) {
-      if (!retireStepApplied) { expenses *= (row.retireSpendPct || 100) / 100; retireStepApplied = true; }
-      liquid -= expenses;
-    } else {
-      liquid += row.monthlySavings * 12;
-    }
-    liquid -= loanRepayTotal;
-    if (ov && ov.oneOff) liquid += ov.oneOff;
+    const workIncome = retired ? 0 : (row.salaryAfterTax || 0);
+    const savingsTopUp = retired ? 0 : (row.monthlySavings || 0) * 12;
 
-    let shortfall = liquid < 0 ? -liquid : 0;
+    // Unified cashflow: positive years fund offsets (then liquid), negative
+    // years draw liquid (then offsets, then auto-sold shares, then super).
+    let netCash = workIncome + shareIncome + rentIncome - expenses - loanRepayTotal + savingsTopUp;
+    if (ov && ov.oneOff) netCash += ov.oneOff;
+
     let superDrawn = 0;
-    if (shortfall > 0 && superAccessible && superBalance > 0) {
-      superDrawn = Math.min(shortfall, superBalance);
-      superBalance -= superDrawn;
-      liquid += superDrawn;
-      shortfall -= superDrawn;
+    if (netCash >= 0) {
+      const overflow = fillOffsets(pools, netCash, offsetKeysByRateDesc);
+      liquid += overflow;
+    } else {
+      let shortfall = -netCash;
+      const fromLiquid = Math.min(shortfall, liquid);
+      liquid -= fromLiquid; shortfall -= fromLiquid;
+
+      if (shortfall > 0.01) {
+        const fromOffsets = drainOffsets(pools, shortfall, offsetKeysByRateAsc);
+        shortfall -= fromOffsets;
+      }
+      if (shortfall > 0.01 && fireAutoSellShares && retired) {
+        const sale = sellSharesForNet(pools, shortfall, costBasePct, cgtRate);
+        shortfall -= sale.net;
+        cgtPaid += sale.tax; sharesSoldGross += sale.grossSold;
+      }
+      if (shortfall > 0.01 && superAccessible && superBalance > 0) {
+        superDrawn = Math.min(shortfall, superBalance);
+        superBalance -= superDrawn;
+        shortfall -= superDrawn;
+      }
+      if (retired && shortfall > 0.01 && fundsOutAge == null) fundsOutAge = johnAge;
     }
-    if (retired && shortfall > 0 && fundsOutAge == null) fundsOutAge = johnAge;
     liquid = Math.max(0, liquid);
+
+    pools.properties.forEach(p => { if (!p.sold) p.value *= (1 + pg); });
+    pools.shares.forEach(s => { if (!s.sold) s.value *= (1 + sg); });
+    liquid *= (1 + r);
+    superBalance *= (1 + r);
 
     const totalLoans = Object.values(pools.loans).reduce((a,l)=>a+l.balance,0);
     const totalOffsets = Object.values(pools.offsets).reduce((a,v)=>a+v,0);
@@ -1650,14 +1865,15 @@ function simulateFireProjection(row, lastRow, maxYears) {
     rows.push({
       year: calYear, age: johnAge, rheaAge, retired, superAccessible,
       expenses, oneOff: (ov&&ov.oneOff)||0,
-      shareIncome, rentIncome,
+      workIncome, shareIncome, rentIncome,
+      sharesSoldGross, cgtPaid,
       interest: interestTotal, principal: principalTotal, loanRepay: loanRepayTotal,
       property: totalProperty, shares: totalShares, offsets: totalOffsets, loans: totalLoans,
       liquid, superBalance, superDrawn, netWorth,
     });
 
     expenses *= (1 + infl);
-    rentAnnual *= (1 + infl);
+    PROPERTY_ASSETS.forEach(p => { propertyRent[p.key] *= (1 + rentInfl); });
     johnAge++; rheaAge++;
   }
   return { rows, fundsOutAge };
@@ -1691,8 +1907,9 @@ function renderFireLevers() {
 function renderFireProjection() {
   const row = getFireLeverRow();
   const fmtLever = (k, v) => {
-    if (k === 'monthlyExpenses' || k === 'monthlySavings' || k === 'rent') return fmt(v);
-    if (k === 'expectedReturn' || k === 'retireSpendPct' || k === 'inflationRate' || k === 'propertyGrowth' || k === 'shareDividendYield') return v + '%';
+    if (k === 'monthlyExpenses' || k === 'monthlySavings' || k === 'rentAcaciaHouse' || k === 'rentBenNevis' || k === 'rentWarillaUnit') return fmt(v);
+    if (k === 'expectedReturn' || k === 'retireSpendPct' || k === 'inflationRate' || k === 'propertyGrowth'
+      || k === 'shareGrowthRate' || k === 'shareDividendYield' || k === 'rentalIncreaseRate' || k === 'cgtRate' || k === 'costBasePct') return v + '%';
     if (k === 'loanTermYears') return v + ' yrs';
     return Math.round(v);
   };
@@ -1807,10 +2024,12 @@ function renderFireTable(sim) {
   const wrap = document.getElementById('fire-table-wrap');
   if (!wrap) return;
   const showRows = sim.rows.slice(0, 50);
-  let html = `<p style="font-size:.65rem;color:var(--txt3);margin-bottom:6px">Net Worth = Liquid Savings + Super + Property + Shares + Offsets − Loans. Super is locked until both are ${SUPER_ACCESS_AGE} (Access column). Scroll right for the full breakdown.</p>`;
+  let html = `<p style="font-size:.65rem;color:var(--txt3);margin-bottom:6px">Net Worth = Liquid Savings + Super + Property + Shares + Offsets − Loans. Super is locked until both are ${SUPER_ACCESS_AGE} (Access column). Shares Sold / CGT Paid are from scheduled sales and, if enabled, auto-selling for a shortfall. Scroll right for the full breakdown.</p>`;
   html += `<table><thead><tr>
       <th>Year</th><th>Age (J/R)</th><th>Status</th><th>Super Access</th>
+      <th>Work Income</th>
       <th>Property</th><th>Shares</th><th>Share Income</th><th>Rent Income</th>
+      <th>Shares Sold</th><th>CGT Paid</th>
       <th>Offsets</th><th>Loans</th><th>Interest</th><th>Principal</th><th>Loan Repay</th>
       <th>Liquid Savings</th><th>Super</th><th>Super Drawn</th>
       <th>Expenses</th><th>One-off</th><th>Net Worth</th>
@@ -1822,10 +2041,13 @@ function renderFireTable(sim) {
       <td>${r.age}/${r.rheaAge}</td>
       <td style="color:${r.retired?'var(--amber)':'var(--txt3)'}">${r.retired?'Retired':'Working'}</td>
       <td style="color:${r.superAccessible?'var(--green)':'var(--txt3)'}">${r.superAccessible?'Unlocked':'Locked'}</td>
+      <td style="color:${r.workIncome?'var(--green)':'var(--txt3)'}">${r.workIncome?fmt(r.workIncome):'–'}</td>
       <td>${fmt(r.property)}</td>
       <td>${fmt(r.shares)}</td>
       <td style="color:var(--green)">${fmt(r.shareIncome)}</td>
       <td style="color:var(--green)">${fmt(r.rentIncome)}</td>
+      <td style="color:${r.sharesSoldGross?'var(--amber)':'var(--txt3)'}">${r.sharesSoldGross?fmt(r.sharesSoldGross):'–'}</td>
+      <td style="color:${r.cgtPaid?'var(--red)':'var(--txt3)'}">${r.cgtPaid?fmt(r.cgtPaid):'–'}</td>
       <td>${fmt(r.offsets)}</td>
       <td style="color:var(--red)">${fmt(r.loans)}</td>
       <td style="color:var(--txt3)">${fmt(r.interest)}</td>
@@ -2122,6 +2344,9 @@ function getMetricGroups() {
       items: [
         { key:'salaryAfterTax',  label: L('salaryAfterTax') },
         { key:'rent',            label: L('rent')           },
+        { key:'rentAcaciaHouse', label: L('rentAcaciaHouse') },
+        { key:'rentBenNevis',    label: L('rentBenNevis')    },
+        { key:'rentWarillaUnit', label: L('rentWarillaUnit') },
         { key:'invInterestRate', label: L('invInterestRate')},
         { key:'hlInterestRate',  label: L('hlInterestRate') },
       ]
@@ -2136,7 +2361,11 @@ function getMetricGroups() {
         { key:'inflationRate',   label: L('inflationRate')   },
         { key:'propertyGrowth',  label: L('propertyGrowth')  },
         { key:'loanTermYears',   label: L('loanTermYears')   },
+        { key:'shareGrowthRate', label: L('shareGrowthRate') },
         { key:'shareDividendYield', label: L('shareDividendYield') },
+        { key:'rentalIncreaseRate', label: L('rentalIncreaseRate') },
+        { key:'cgtRate',         label: L('cgtRate')         },
+        { key:'costBasePct',     label: L('costBasePct')     },
         { key:'johnAge',         label: L('johnAge')         },
         { key:'johnRetireAge',   label: L('johnRetireAge')   },
         { key:'rheaAge',         label: L('rheaAge')         },
@@ -2244,7 +2473,7 @@ function renderCustom() {
 // ══════════════════════════════════════════════════════════════════
 //  DATA TABLE
 // ══════════════════════════════════════════════════════════════════
-const INPUT_KEYS  = ['date','bnHomeLoan','acaciaInvLoan','bnInvLoan','leShares','leHomeLoan','leOffsetShares','bnInvOffset','bnHomeLoanOffset','collManagedFund','collJohnSuper','collRheaSuper','ausSuper','art','ausUnity','miscShares','acaciaHouse','benNevis','warillaUnit','invInterestRate','hlInterestRate','rent','salaryAfterTax','monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareDividendYield','johnAge','johnRetireAge','rheaAge','rheaRetireAge'];
+const INPUT_KEYS  = ['date','bnHomeLoan','acaciaInvLoan','bnInvLoan','leShares','leHomeLoan','leOffsetShares','bnInvOffset','bnHomeLoanOffset','collManagedFund','collJohnSuper','collRheaSuper','ausSuper','art','ausUnity','miscShares','acaciaHouse','benNevis','warillaUnit','invInterestRate','hlInterestRate','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','salaryAfterTax','monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','cgtRate','costBasePct','johnAge','johnRetireAge','rheaAge','rheaRetireAge'];
 function getCalcKeys()   { return getAllFormulas().map(f => f.key); }
 function getCalcLabels() { const o={}; getAllFormulas().forEach(f => o[f.key]=f.label); return o; }
 
@@ -2273,8 +2502,8 @@ const OFFSET_FIELDS  = ['leOffsetShares','bnInvOffset','bnHomeLoanOffset'];
 const SHARE_FIELDS   = ['collManagedFund','ausUnity','miscShares'];
 const SUPER_FIELDS   = ['collJohnSuper','collRheaSuper','ausSuper','art'];
 const PROP_FIELDS    = ['acaciaHouse','benNevis','warillaUnit'];
-const INCOME_FIELDS  = ['salaryAfterTax','rent','invInterestRate','hlInterestRate'];
-const FIRE_FIELDS    = ['monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareDividendYield','johnAge','johnRetireAge','rheaAge','rheaRetireAge'];
+const INCOME_FIELDS  = ['salaryAfterTax','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','invInterestRate','hlInterestRate'];
+const FIRE_FIELDS    = ['monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','cgtRate','costBasePct','johnAge','johnRetireAge','rheaAge','rheaRetireAge'];
 
 
 
