@@ -1893,11 +1893,17 @@ function simulateFireProjection(row, lastRow, maxYears) {
     const totalProperty = pools.properties.reduce((a,p)=>a+p.value,0);
     const totalShares = pools.shares.reduce((a,s)=>a+s.value,0);
     const netWorth = liquid + superBalance + totalProperty + totalShares + totalOffsets - totalLoans;
+    // Summary columns for the table: all recurring income in one figure,
+    // and everything that drains cashflow (expenses, loan repayments, tax)
+    // in another. Asset sales (Shares Sold) are a capital liquidation, not
+    // income, so they're left out of Total Income and shown separately.
+    const totalIncome = workIncome + shareIncome + rentIncome;
+    const totalExpenses = expenses + loanRepayTotal + cgtPaid;
     rows.push({
       year: calYear, age: johnAge, rheaAge, retired, superAccessible,
       expenses, oneOff: (ov&&ov.oneOff)||0,
-      workIncome, shareIncome, rentIncome,
-      sharesSoldGross, cgtPaid,
+      workIncome, shareIncome, rentIncome, totalIncome,
+      sharesSoldGross, cgtPaid, totalExpenses,
       interest: interestTotal, principal: principalTotal, loanRepay: loanRepayTotal,
       property: totalProperty, shares: totalShares, offsets: totalOffsets, loans: totalLoans,
       liquid, superBalance, superDrawn, netWorth,
@@ -2056,9 +2062,10 @@ function renderFireTable(sim) {
   const wrap = document.getElementById('fire-table-wrap');
   if (!wrap) return;
   const showRows = sim.rows.slice(0, 50);
-  let html = `<p style="font-size:.65rem;color:var(--txt3);margin-bottom:6px">Net Worth = Liquid Savings + Super + Property + Shares + Offsets − Loans. Super is locked until both are ${SUPER_ACCESS_AGE} (Access column). Shares Sold / CGT Paid are from scheduled sales and, if enabled, auto-selling for a shortfall. Scroll right for the full breakdown.</p>`;
+  let html = `<p style="font-size:.65rem;color:var(--txt3);margin-bottom:6px">Net Worth = Liquid Savings + Super + Property + Shares + Offsets − Loans. Super is locked until both are ${SUPER_ACCESS_AGE} (Access column). Total Income = Work + Share + Rent Income; Total Expenses = Expenses + Loan Repay + CGT Paid (Shares Sold is a capital sale, not income, so it's excluded from Total Income). Scroll right for the full breakdown.</p>`;
   html += `<table><thead><tr>
       <th>Year</th><th>Age (J/R)</th><th>Status</th><th>Super Access</th>
+      <th>Total Income</th><th>Total Expenses</th>
       <th>Work Income</th>
       <th>Property</th><th>Shares</th><th>Share Income</th><th>Rent Income</th>
       <th>Shares Sold</th><th>CGT Paid</th>
@@ -2073,6 +2080,8 @@ function renderFireTable(sim) {
       <td>${r.age}/${r.rheaAge}</td>
       <td style="color:${r.retired?'var(--amber)':'var(--txt3)'}">${r.retired?'Retired':'Working'}</td>
       <td style="color:${r.superAccessible?'var(--green)':'var(--txt3)'}">${r.superAccessible?'Unlocked':'Locked'}</td>
+      <td style="color:var(--green);font-weight:600">${fmt(r.totalIncome)}</td>
+      <td style="color:var(--red);font-weight:600">${fmt(r.totalExpenses)}</td>
       <td style="color:${r.workIncome?'var(--green)':'var(--txt3)'}">${r.workIncome?fmt(r.workIncome):'–'}</td>
       <td>${fmt(r.property)}</td>
       <td>${fmt(r.shares)}</td>
