@@ -934,6 +934,14 @@ tr:nth-child(even) td { background: #192433; }
     </div>
 
     <div style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
+        <span>Investment Income Tax Rate (while working)</span><span id="lv-investIncomeTaxRate-val" style="color:var(--blue);font-weight:600"></span>
+      </div>
+      <input type="range" id="lv-investIncomeTaxRate" min="0" max="50" step="1" oninput="updateLever('investIncomeTaxRate',this.value)" style="width:100%">
+      <p style="font-size:.65rem;color:var(--txt3);margin-top:3px">Applied to Share Income + Rent Income while either of you still works — use your marginal rate plus the 2% Medicare levy (e.g. 39% at the 37% bracket). Assumed $0 once retired, when marginal rates are typically much lower. Doesn't model franking credits or negative gearing on loan interest.</p>
+    </div>
+
+    <div style="margin-bottom:14px">
       <div style="font-size:.68rem;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Strategy: fund retirement shortfalls by</div>
       <div class="type-row" style="margin:0">
         <button class="type-btn active" id="as-off" onclick="setAutoSellShares(false)">Property sales only</button>
@@ -970,7 +978,7 @@ tr:nth-child(even) td { background: #192433; }
 
   <div class="card">
     <div class="card-title">Projected Net Worth (with levers &amp; sales)</div>
-    <p style="font-size:.7rem;color:var(--txt3);margin-bottom:10px">Liquid savings and super grow at Expected Return; properties at Property Growth Rate; shares at Share Growth Rate. Work income, dividends and each property's own rent (escalating at Rental Increase Rate) all count as income; expenses, loan repayments and one-offs count as outflows. In a <strong>surplus</strong> year, the extra first tops up your loan offsets (highest-rate loan first) to cut interest, then spills into liquid savings. In a <strong>shortfall</strong> year, liquid savings is drawn first, then offsets (lowest-rate loan first), then — if "Auto-sell shares" is on — just enough shares net of CGT, then super once both of you are 60+. <strong>Super is locked until then</strong> — a shortfall before that must come from savings, offsets or shares, and funds are considered run out even if super still has a balance. When a loan is fully paid off, its offset sweeps into liquid savings. Scheduled sales pay CGT (none for a main residence like Ben Nevis), then pay off their linked loan, with the remainder to liquid savings. Work income and Super Contributions are tracked per person and stop only when that person individually retires, so "Either retires" correctly keeps crediting the partner still working.</p>
+    <p style="font-size:.7rem;color:var(--txt3);margin-bottom:10px">Liquid savings and super grow at Expected Return; properties at Property Growth Rate; shares at Share Growth Rate. Work income, dividends and each property's own rent (escalating at Rental Increase Rate) all count as income; expenses, loan repayments and one-offs count as outflows. In a <strong>surplus</strong> year, the extra first tops up your loan offsets (highest-rate loan first) to cut interest, then spills into liquid savings. In a <strong>shortfall</strong> year, liquid savings is drawn first, then offsets (lowest-rate loan first), then — if "Auto-sell shares" is on — just enough shares net of CGT, then super once both of you are 60+. <strong>Super is locked until then</strong> — a shortfall before that must come from savings, offsets or shares, and funds are considered run out even if super still has a balance. When a loan is fully paid off, its offset sweeps into liquid savings. Scheduled sales pay CGT (none for a main residence like Ben Nevis), then pay off their linked loan, with the remainder to liquid savings. Work income and Super Contributions are tracked per person and stop only when that person individually retires, so "Either retires" correctly keeps crediting the partner still working. Investment Income Tax Rate is deducted from dividends + net rent while either of you still works, assumed $0 once both have retired.</p>
     <div class="chart-box" style="height:200px"><canvas id="ch-fire-proj"></canvas></div>
   </div>
 
@@ -1108,6 +1116,7 @@ const DEFAULT_LABELS = {
   rentalExpensePct: 'Rental Running Costs (% of rent)',
   payRiseRate:      'Annual Pay Rise (%)',
   cgtRate:          'Capital Gains Tax Rate (%)',
+  investIncomeTaxRate: 'Investment Income Tax Rate — while working (%)',
   costBasePct:      'Assumed Cost Base (% of Sale Value)',
   johnAge:          "John's Current Age",
   johnRetireAge:    "John's Retirement Age",
@@ -1160,7 +1169,7 @@ const ALL_INPUT_VARS = [
   'collManagedFund','collJohnSuper','collRheaSuper','ausSuper','art','ausUnity',
   'miscShares','acaciaHouse','benNevis','warillaUnit',
   'invInterestRate','hlInterestRate','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','salaryAfterTax','johnSalaryAfterTax','rheaSalaryAfterTax',
-  'monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContrib','rheaSuperContrib','cgtRate','costBasePct','johnAge','johnRetireAge','rheaAge','rheaRetireAge'
+  'monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContrib','rheaSuperContrib','cgtRate','costBasePct','investIncomeTaxRate','johnAge','johnRetireAge','rheaAge','rheaRetireAge'
 ];
 
 function evalFormulas(inputRow) {
@@ -1460,7 +1469,7 @@ function renderFireChart() {
 //  simulation driven by on-page sliders. Pure what-if: never written
 //  back to RAW/Drive.
 // ══════════════════════════════════════════════════════════════════
-const LEVER_KEYS = ['johnAge','johnRetireAge','rheaAge','rheaRetireAge','monthlyExpenses','retireSpendPct','expectedReturn','propertyGrowth','shareGrowthRate','shareDividendYield','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContrib','rheaSuperContrib','inflationRate','monthlySavings','loanTermYears','cgtRate','costBasePct'];
+const LEVER_KEYS = ['johnAge','johnRetireAge','rheaAge','rheaRetireAge','monthlyExpenses','retireSpendPct','expectedReturn','propertyGrowth','shareGrowthRate','shareDividendYield','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContrib','rheaSuperContrib','inflationRate','monthlySavings','loanTermYears','cgtRate','costBasePct','investIncomeTaxRate'];
 let fireLevers = null;
 let fireRetireTrigger = 'both';
 // "Sell shares as needed" strategy: ON means a retirement shortfall (after
@@ -1602,6 +1611,10 @@ function getFireLeverRow() {
       monthlySavings:  last.monthlySavings || 0,
       loanTermYears:   last.loanTermYears || 25,
       cgtRate:         last.cgtRate != null ? last.cgtRate : 23.5,
+      // No default guess here either — your actual marginal rate (plus the
+      // 2% Medicare levy) depends on your taxable income, which this app
+      // doesn't track; set it to whatever bracket applies while working.
+      investIncomeTaxRate: last.investIncomeTaxRate != null ? last.investIncomeTaxRate : 0,
       costBasePct:     last.costBasePct != null ? last.costBasePct : 40,
     };
   }
@@ -1628,6 +1641,7 @@ function getFireLeverRow() {
     inflationRate: fireLevers.inflationRate,
     loanTermYears: fireLevers.loanTermYears,
     cgtRate: fireLevers.cgtRate,
+    investIncomeTaxRate: fireLevers.investIncomeTaxRate,
     costBasePct: fireLevers.costBasePct,
     retireSpendPct: fireLevers.retireSpendPct,
     salaryAfterTax: last.salaryAfterTax || 0,
@@ -1769,7 +1783,13 @@ function drainOffsets(pools, amount, orderKeys) {
 // of its linked offset account.
 //
 // Every year's net cashflow = work income + dividends + rent − expenses −
-// loan repayments (+ monthly savings top-up, pre-retirement) ± one-off.
+// loan repayments − investment income tax (+ monthly savings top-up,
+// pre-retirement) ± one-off. Investment Income Tax Rate applies to
+// dividends + net rent at a flat assumed marginal rate for as long as
+// EITHER partner is still working (not gated by fireRetireTrigger, since
+// that income is still taxed at a real marginal rate even if only one of
+// you has stopped), and is assumed $0 once both have retired — a
+// simplification that ignores franking credits and negative gearing.
 // A SURPLUS year fills offsets (highest-rate loan first) before any
 // overflow lands in liquid savings — it doesn't just sit in liquid. A
 // SHORTFALL year draws liquid savings first, then offsets (lowest-rate
@@ -1804,6 +1824,7 @@ function simulateFireProjection(row, lastRow, maxYears) {
   const divYield = (row.shareDividendYield || 0) / 100;
   const termYears = row.loanTermYears || 25;
   const costBasePct = row.costBasePct, cgtRate = row.cgtRate;
+  const investTaxRate = (row.investIncomeTaxRate || 0) / 100;
   const pools = buildAssetPools(lastRow, termYears);
   let liquid = pools.liquid;
   let superBalance = pools.superBalance;
@@ -1901,9 +1922,17 @@ function simulateFireProjection(row, lastRow, maxYears) {
     superBalance += superContrib;
     const savingsTopUp = retired ? 0 : (row.monthlySavings || 0) * 12;
 
+    // Tax on dividends + net rent at your marginal rate while working —
+    // decoupled from the household "retired" flag above (which follows
+    // fireRetireTrigger and can be true the moment just one partner stops)
+    // since investment income keeps being taxed at a real marginal rate
+    // for as long as EITHER of you is still earning a salary.
+    const bothRetired = johnRet && rheaRet;
+    const investIncomeTax = bothRetired ? 0 : (shareIncome + rentIncome) * investTaxRate;
+
     // Unified cashflow: positive years fund offsets (then liquid), negative
     // years draw liquid (then offsets, then auto-sold shares, then super).
-    let netCash = workIncome + shareIncome + rentIncome - expenses - loanRepayTotal + savingsTopUp;
+    let netCash = workIncome + shareIncome + rentIncome - expenses - loanRepayTotal + savingsTopUp - investIncomeTax;
     if (ov && ov.oneOff) netCash += ov.oneOff;
 
     let superDrawn = 0;
@@ -1948,12 +1977,12 @@ function simulateFireProjection(row, lastRow, maxYears) {
     // in another. Asset sales (Shares Sold) are a capital liquidation, not
     // income, so they're left out of Total Income and shown separately.
     const totalIncome = workIncome + shareIncome + rentIncome;
-    const totalExpenses = expenses + loanRepayTotal + cgtPaid;
+    const totalExpenses = expenses + loanRepayTotal + cgtPaid + investIncomeTax;
     rows.push({
       year: calYear, age: johnAge, rheaAge, retired, superAccessible,
       expenses, oneOff: (ov&&ov.oneOff)||0,
       workIncome, shareIncome, rentIncome, totalIncome,
-      sharesSoldGross, cgtPaid, totalExpenses, superContrib,
+      sharesSoldGross, cgtPaid, investIncomeTax, totalExpenses, superContrib,
       interest: interestTotal, principal: principalTotal, loanRepay: loanRepayTotal,
       property: totalProperty, shares: totalShares, offsets: totalOffsets, loans: totalLoans,
       liquid, superBalance, superDrawn, netWorth,
@@ -1998,7 +2027,7 @@ function renderFireProjection() {
   const fmtLever = (k, v) => {
     if (k === 'monthlyExpenses' || k === 'monthlySavings' || k === 'rentAcaciaHouse' || k === 'rentBenNevis' || k === 'rentWarillaUnit' || k === 'johnSuperContrib' || k === 'rheaSuperContrib') return fmt(v);
     if (k === 'expectedReturn' || k === 'retireSpendPct' || k === 'inflationRate' || k === 'propertyGrowth'
-      || k === 'shareGrowthRate' || k === 'shareDividendYield' || k === 'rentalIncreaseRate' || k === 'rentalExpensePct' || k === 'payRiseRate' || k === 'cgtRate' || k === 'costBasePct') return v + '%';
+      || k === 'shareGrowthRate' || k === 'shareDividendYield' || k === 'rentalIncreaseRate' || k === 'rentalExpensePct' || k === 'payRiseRate' || k === 'cgtRate' || k === 'costBasePct' || k === 'investIncomeTaxRate') return v + '%';
     if (k === 'loanTermYears') return v + ' yrs';
     return Math.round(v);
   };
@@ -2113,13 +2142,13 @@ function renderFireTable(sim) {
   const wrap = document.getElementById('fire-table-wrap');
   if (!wrap) return;
   const showRows = sim.rows.slice(0, 50);
-  let html = `<p style="font-size:.65rem;color:var(--txt3);margin-bottom:6px">Net Worth = Liquid Savings + Super + Property + Shares + Offsets − Loans. Super is locked until both are ${SUPER_ACCESS_AGE} (Access column). Total Income = Work + Share + Rent Income; Total Expenses = Expenses + Loan Repay + CGT Paid (Shares Sold is a capital sale, not income, so it's excluded from Total Income). Scroll right for the full breakdown.</p>`;
+  let html = `<p style="font-size:.65rem;color:var(--txt3);margin-bottom:6px">Net Worth = Liquid Savings + Super + Property + Shares + Offsets − Loans. Super is locked until both are ${SUPER_ACCESS_AGE} (Access column). Total Income = Work + Share + Rent Income; Total Expenses = Expenses + Loan Repay + CGT Paid + Invest Tax (Shares Sold is a capital sale, not income, so it's excluded from Total Income). Scroll right for the full breakdown.</p>`;
   html += `<table><thead><tr>
       <th>Year</th><th>Age (J/R)</th><th>Status</th><th>Super Access</th>
       <th>Total Income</th><th>Total Expenses</th>
       <th>Work Income</th>
       <th>Property</th><th>Shares</th><th>Share Income</th><th>Rent Income</th>
-      <th>Shares Sold</th><th>CGT Paid</th>
+      <th>Shares Sold</th><th>CGT Paid</th><th>Invest Tax</th>
       <th>Offsets</th><th>Loans</th><th>Interest</th><th>Principal</th><th>Loan Repay</th>
       <th>Liquid Savings</th><th>Super</th><th>Super Drawn</th><th>Super Contrib</th>
       <th>Expenses</th><th>One-off</th><th>Net Worth</th>
@@ -2140,6 +2169,7 @@ function renderFireTable(sim) {
       <td style="color:var(--green)">${fmt(r.rentIncome)}</td>
       <td style="color:${r.sharesSoldGross?'var(--amber)':'var(--txt3)'}">${r.sharesSoldGross?fmt(r.sharesSoldGross):'–'}</td>
       <td style="color:${r.cgtPaid?'var(--red)':'var(--txt3)'}">${r.cgtPaid?fmt(r.cgtPaid):'–'}</td>
+      <td style="color:${r.investIncomeTax?'var(--red)':'var(--txt3)'}">${r.investIncomeTax?fmt(r.investIncomeTax):'–'}</td>
       <td>${fmt(r.offsets)}</td>
       <td style="color:var(--red)">${fmt(r.loans)}</td>
       <td style="color:var(--txt3)">${fmt(r.interest)}</td>
@@ -2464,6 +2494,7 @@ function getMetricGroups() {
         { key:'johnSuperContrib', label: L('johnSuperContrib') },
         { key:'rheaSuperContrib', label: L('rheaSuperContrib') },
         { key:'cgtRate',         label: L('cgtRate')         },
+        { key:'investIncomeTaxRate', label: L('investIncomeTaxRate') },
         { key:'costBasePct',     label: L('costBasePct')     },
         { key:'johnAge',         label: L('johnAge')         },
         { key:'johnRetireAge',   label: L('johnRetireAge')   },
@@ -2572,7 +2603,7 @@ function renderCustom() {
 // ══════════════════════════════════════════════════════════════════
 //  DATA TABLE
 // ══════════════════════════════════════════════════════════════════
-const INPUT_KEYS  = ['date','bnHomeLoan','acaciaInvLoan','bnInvLoan','leShares','leHomeLoan','leOffsetShares','bnInvOffset','bnHomeLoanOffset','collManagedFund','collJohnSuper','collRheaSuper','ausSuper','art','ausUnity','miscShares','acaciaHouse','benNevis','warillaUnit','invInterestRate','hlInterestRate','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','salaryAfterTax','johnSalaryAfterTax','rheaSalaryAfterTax','monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContrib','rheaSuperContrib','cgtRate','costBasePct','johnAge','johnRetireAge','rheaAge','rheaRetireAge'];
+const INPUT_KEYS  = ['date','bnHomeLoan','acaciaInvLoan','bnInvLoan','leShares','leHomeLoan','leOffsetShares','bnInvOffset','bnHomeLoanOffset','collManagedFund','collJohnSuper','collRheaSuper','ausSuper','art','ausUnity','miscShares','acaciaHouse','benNevis','warillaUnit','invInterestRate','hlInterestRate','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','salaryAfterTax','johnSalaryAfterTax','rheaSalaryAfterTax','monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContrib','rheaSuperContrib','cgtRate','costBasePct','investIncomeTaxRate','johnAge','johnRetireAge','rheaAge','rheaRetireAge'];
 function getCalcKeys()   { return getAllFormulas().map(f => f.key); }
 function getCalcLabels() { const o={}; getAllFormulas().forEach(f => o[f.key]=f.label); return o; }
 
@@ -2602,7 +2633,7 @@ const SHARE_FIELDS   = ['collManagedFund','ausUnity','miscShares'];
 const SUPER_FIELDS   = ['collJohnSuper','collRheaSuper','ausSuper','art'];
 const PROP_FIELDS    = ['acaciaHouse','benNevis','warillaUnit'];
 const INCOME_FIELDS  = ['salaryAfterTax','johnSalaryAfterTax','rheaSalaryAfterTax','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','invInterestRate','hlInterestRate'];
-const FIRE_FIELDS    = ['monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContrib','rheaSuperContrib','cgtRate','costBasePct','johnAge','johnRetireAge','rheaAge','rheaRetireAge'];
+const FIRE_FIELDS    = ['monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContrib','rheaSuperContrib','cgtRate','costBasePct','investIncomeTaxRate','johnAge','johnRetireAge','rheaAge','rheaRetireAge'];
 
 
 
