@@ -985,7 +985,7 @@ tr:nth-child(even) td { background: #192433; }
 
   <div class="card">
     <div class="card-title">Projected Net Worth (with levers &amp; sales)</div>
-    <p style="font-size:.7rem;color:var(--txt3);margin-bottom:10px">Liquid savings and super grow at Expected Return; properties at Property Growth Rate; shares at Share Growth Rate. Work income, dividends and each property's own rent (escalating at Rental Increase Rate) all count as income; expenses, loan repayments and one-offs count as outflows. In a <strong>surplus</strong> year, the extra first tops up your loan offsets (highest-rate loan first) to cut interest, then spills into liquid savings. In a <strong>shortfall</strong> year, liquid savings is drawn first, then offsets (lowest-rate loan first), then — if "Auto-sell shares" is on — just enough shares net of CGT, then super once both of you are 60+. <strong>Super is locked until then</strong> — a shortfall before that must come from savings, offsets or shares, and funds are considered run out even if super still has a balance. When a loan is fully paid off, its offset sweeps into liquid savings. Scheduled sales pay CGT (none for a main residence like Ben Nevis), then pay off their linked loan, with the remainder to liquid savings. Work income and Gross Salary are tracked per person and stop only when that person individually retires, so "Either retires" correctly keeps crediting the partner still working; Super Contribution Rate applies <strong>only to each person's own gross salary</strong> (never to dividends, rent, or anyone else's income) over the same period. Income Tax is calculated automatically each year from real AU tax brackets, using each person's gross salary plus a 50/50 split of net investment income (dividends + net rental profit/loss after running costs and deductible loan interest) — see the Income Tax column for the full breakdown.</p>
+    <p style="font-size:.7rem;color:var(--txt3);margin-bottom:10px">Liquid savings and super grow at Expected Return; properties at Property Growth Rate; shares at Share Growth Rate. Work income, dividends and each property's own rent (escalating at Rental Increase Rate) all count as income; expenses, loan repayments and one-offs count as outflows. In a <strong>surplus</strong> year, the extra first tops up your loan offsets (highest-rate loan first) to cut interest, then spills into liquid savings. In a <strong>shortfall</strong> year, liquid savings is drawn first, then offsets (lowest-rate loan first), then — if "Auto-sell shares" is on — just enough shares net of CGT, then super — <strong>each person's own 50% share unlocks the moment they individually turn 60</strong>, regardless of the other partner's age, so a shortfall can tap half the pool before both of you reach 60. A shortfall before either of you turns 60 must come from savings, offsets or shares, and funds are considered run out even if super still has a balance. When a loan is fully paid off, its offset sweeps into liquid savings. Scheduled sales pay CGT (none for a main residence like Ben Nevis), then pay off their linked loan, with the remainder to liquid savings. Work income and Gross Salary are tracked per person and stop only when that person individually retires, so "Either retires" correctly keeps crediting the partner still working; Super Contribution Rate applies <strong>only to each person's own gross salary</strong> (never to dividends, rent, or anyone else's income) over the same period. Income Tax is calculated automatically each year from real AU tax brackets, using each person's gross salary plus a 50/50 split of net investment income (dividends + net rental profit/loss after running costs and deductible loan interest) — see the Income Tax column for the full breakdown.</p>
     <div class="chart-box" style="height:200px"><canvas id="ch-fire-proj"></canvas></div>
   </div>
 
@@ -1719,8 +1719,10 @@ function buildAssetPools(lastRow, termYears) {
 // Superannuation preservation age (AU): accounts can't be accessed before
 // this. Modelled as one pooled balance (collJohnSuper+collRheaSuper+
 // ausSuper+art — ausSuper/art aren't attributed to either person in the
-// data) accessible only once BOTH partners have reached it, which is the
-// conservative reading when one pool covers two people's accounts.
+// data), split 50/50 between John and Rhea for access purposes — each
+// person's own half becomes drawable the moment THEY turn 60, independent
+// of the other partner's age, so a shortfall can tap one person's half
+// years before the other's unlocks.
 const SUPER_ACCESS_AGE = 60;
 
 // Simplified AU CGT: gain = saleValue * (1 - costBasePct/100), taxed flat
@@ -1873,8 +1875,11 @@ function drainOffsets(pools, amount, orderKeys) {
 // SHORTFALL year draws liquid savings first, then offsets (lowest-rate
 // loan first, to preserve the most valuable offset longest), then — if
 // "Auto-Sell Shares" is on — sells just enough shares (net of CGT) to
-// cover the rest, then super once both partners are SUPER_ACCESS_AGE+
-// (pre-access, a shortfall can't touch super at all). This whole ladder
+// cover the rest, then super — each person's own 50% share of the
+// pooled balance becomes drawable the moment THEY individually turn
+// SUPER_ACCESS_AGE, so a shortfall can tap half the pool years before
+// the other partner's half unlocks too (before either turns that age,
+// a shortfall can't touch super at all). This whole ladder
 // applies whether or not you've retired, so a working-years shortfall
 // (spending more than you earn) draws down the same real buffers a
 // retirement shortfall does, rather than silently vanishing. Funds
@@ -2020,7 +2025,12 @@ function simulateFireProjection(row, lastRow, maxYears) {
 
     const johnRet = johnAge >= row.johnRetireAge, rheaRet = rheaAge >= row.rheaRetireAge;
     const retired = fireRetireTrigger === 'both' ? (johnRet && rheaRet) : (johnRet || rheaRet);
-    const superAccessible = johnAge >= SUPER_ACCESS_AGE && rheaAge >= SUPER_ACCESS_AGE;
+    // Each person's own 50% share of the pooled super balance unlocks the
+    // moment THEY turn 60 — independent of the other partner's age, so a
+    // shortfall can draw on one person's half years before the other's.
+    const johnSuperOk = johnAge >= SUPER_ACCESS_AGE, rheaSuperOk = rheaAge >= SUPER_ACCESS_AGE;
+    const superAccessPct = (johnSuperOk ? 0.5 : 0) + (rheaSuperOk ? 0.5 : 0);
+    const superAccessible = superAccessPct > 0;
     if (retired && !retireStepApplied) { expenses *= (row.retireSpendPct || 100) / 100; retireStepApplied = true; }
 
     // Each partner's own income/contributions stop at their own retirement
@@ -2090,7 +2100,8 @@ function simulateFireProjection(row, lastRow, maxYears) {
         autoSellNet = sale.net;
       }
       if (shortfall > 0.01 && superAccessible && superBalance > 0) {
-        superDrawn = Math.min(shortfall, superBalance);
+        const accessibleSuper = superBalance * superAccessPct;
+        superDrawn = Math.min(shortfall, accessibleSuper);
         superBalance -= superDrawn;
         shortfall -= superDrawn;
       }
@@ -2120,7 +2131,7 @@ function simulateFireProjection(row, lastRow, maxYears) {
     const totalIncome = workIncome + shareIncome + rentIncome + otherTaxableIncome;
     const totalExpenses = expenses + loanRepayTotal + cgtPaid + incomeTax + otherTaxDeductions;
     rows.push({
-      year: calYear, age: johnAge, rheaAge, retired, superAccessible,
+      year: calYear, age: johnAge, rheaAge, retired, superAccessible, superAccessPct,
       expenses, oneOff: (ov&&ov.oneOff)||0,
       workIncome, shareIncome, rentIncome, totalIncome,
       sharesSoldGross, cgtPaid, incomeTax, totalExpenses, superContrib,
@@ -2210,8 +2221,9 @@ function renderFireProjection() {
     if (sim.fundsOutAge != null) {
       banner.style.borderColor = 'var(--red)';
       const outRow = sim.rows.find(rr => rr.age === sim.fundsOutAge);
-      const lockedNote = (outRow && !outRow.superAccessible && outRow.superBalance > 0)
-        ? ` Super still has ${fmt(outRow.superBalance)} in it at that point, but it's locked until both of you are ${SUPER_ACCESS_AGE} — you can't touch it yet.`
+      const lockedPortion = outRow ? outRow.superBalance * (1 - (outRow.superAccessPct||0)) : 0;
+      const lockedNote = (outRow && lockedPortion > 0.01)
+        ? ` ${fmt(lockedPortion)} of your ${fmt(outRow.superBalance)} super is still locked at that point — each person's half unlocks once THEY individually turn ${SUPER_ACCESS_AGE}, regardless of the other partner's age.`
         : '';
       banner.innerHTML = `<strong style="color:var(--red)">Liquid funds run out around John's age ${sim.fundsOutAge}</strong> at these settings — try retiring later, trimming spend, scheduling a sale, or raising savings/return.${lockedNote}`;
     } else {
@@ -2298,7 +2310,7 @@ function renderFireTable(sim) {
   const wrap = document.getElementById('fire-table-wrap');
   if (!wrap) return;
   const showRows = sim.rows.slice(0, 50);
-  let html = `<p style="font-size:.65rem;color:var(--txt3);margin-bottom:6px">Net Worth = Liquid Savings + Super + Property + Shares + Offsets − Loans. Super is locked until both are ${SUPER_ACCESS_AGE} (Access column). Total Income = Work + Share + Rent + Other Taxable Income; Total Expenses = Expenses + Loan Repay + CGT Paid + Income Tax + Other Deductions (Shares Sold is a capital sale, not income, so it's excluded from Total Income). Tap or hover <strong>Total Income</strong>/<strong>Total Expenses</strong>/<strong>Income Tax</strong>/<strong>Offsets</strong>/<strong>Liquid Savings</strong> for that year's line-by-line breakdown, including how Income Tax is actually calculated and exactly how a surplus or shortfall gets split between offsets, liquid, shares and super. Scroll right for the full column-by-column detail.</p>`;
+  let html = `<p style="font-size:.65rem;color:var(--txt3);margin-bottom:6px">Net Worth = Liquid Savings + Super + Property + Shares + Offsets − Loans. Each person's own half of the pooled super unlocks once THEY turn ${SUPER_ACCESS_AGE} — Access column shows Locked (neither), Half (one of you), or Unlocked (both). Total Income = Work + Share + Rent + Other Taxable Income; Total Expenses = Expenses + Loan Repay + CGT Paid + Income Tax + Other Deductions (Shares Sold is a capital sale, not income, so it's excluded from Total Income). Tap or hover <strong>Total Income</strong>/<strong>Total Expenses</strong>/<strong>Income Tax</strong>/<strong>Offsets</strong>/<strong>Liquid Savings</strong> for that year's line-by-line breakdown, including how Income Tax is actually calculated and exactly how a surplus or shortfall gets split between offsets, liquid, shares and super. Scroll right for the full column-by-column detail.</p>`;
   html += `<table><thead><tr>
       <th>Year</th><th>Age (J/R)</th><th>Status</th><th>Super Access</th>
       <th>Total Income</th><th>Total Expenses</th>
@@ -2315,7 +2327,7 @@ function renderFireTable(sim) {
       <td>${r.year}</td>
       <td>${r.age}/${r.rheaAge}</td>
       <td style="color:${r.retired?'var(--amber)':'var(--txt3)'}">${r.retired?'Retired':'Working'}</td>
-      <td style="color:${r.superAccessible?'var(--green)':'var(--txt3)'}">${r.superAccessible?'Unlocked':'Locked'}</td>
+      <td style="color:${r.superAccessPct>=1?'var(--green)':r.superAccessPct>0?'var(--amber)':'var(--txt3)'}">${r.superAccessPct>=1?'Unlocked':r.superAccessPct>0?'Half':'Locked'}</td>
       <td class="fire-calc-cell" style="color:var(--green);font-weight:600;cursor:pointer"
           onclick="toggleFireCalc(this,${r.year},'income')"
           onmouseenter="showFireCalc(this,${r.year},'income')"
