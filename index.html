@@ -1942,9 +1942,11 @@ function simulateFireProjection(row, lastRow, maxYears) {
 
   for (let i = 0; i < maxYears; i++) {
     const calYear = thisYear + i;
-    // Captured for the Liquid Savings breakdown tooltip — the balance
-    // before anything this year (sales, cashflow, growth) touches it.
+    // Captured for the Liquid Savings / Offsets breakdown tooltips — the
+    // balances before anything this year (sales, cashflow, growth) touches
+    // them.
     const liquidStart = liquid;
+    const offsetsStart = Object.values(pools.offsets).reduce((a,v)=>a+v,0);
     const ov = FIRE_OVERRIDES[calYear];
     if (ov && ov.expenses != null) expenses = ov.expenses;
 
@@ -2132,6 +2134,9 @@ function simulateFireProjection(row, lastRow, maxYears) {
       liquidStart, scheduledSaleProceeds, offsetSweep,
       netCash, offsetsFilled, liquidOverflow, liquidDrawn, offsetsDrawn,
       autoSellNet, unfundedShortfall, liquidGrowth,
+      // Offsets breakdown tooltip field (offsetSweep/offsetsFilled/
+      // offsetsDrawn above are shared with the Liquid Savings tooltip).
+      offsetsStart,
       // Income Tax breakdown tooltip fields.
       otherTaxableIncome, otherTaxDeductions, rentalRunningCosts, deductibleInterest,
       taxableRentalNet, netInvestmentTaxable, investmentShare,
@@ -2293,7 +2298,7 @@ function renderFireTable(sim) {
   const wrap = document.getElementById('fire-table-wrap');
   if (!wrap) return;
   const showRows = sim.rows.slice(0, 50);
-  let html = `<p style="font-size:.65rem;color:var(--txt3);margin-bottom:6px">Net Worth = Liquid Savings + Super + Property + Shares + Offsets − Loans. Super is locked until both are ${SUPER_ACCESS_AGE} (Access column). Total Income = Work + Share + Rent + Other Taxable Income; Total Expenses = Expenses + Loan Repay + CGT Paid + Income Tax + Other Deductions (Shares Sold is a capital sale, not income, so it's excluded from Total Income). Tap or hover <strong>Total Income</strong>/<strong>Total Expenses</strong>/<strong>Income Tax</strong>/<strong>Liquid Savings</strong> for that year's line-by-line breakdown, including how Income Tax is actually calculated and exactly how a surplus or shortfall gets split between offsets, liquid, shares and super. Scroll right for the full column-by-column detail.</p>`;
+  let html = `<p style="font-size:.65rem;color:var(--txt3);margin-bottom:6px">Net Worth = Liquid Savings + Super + Property + Shares + Offsets − Loans. Super is locked until both are ${SUPER_ACCESS_AGE} (Access column). Total Income = Work + Share + Rent + Other Taxable Income; Total Expenses = Expenses + Loan Repay + CGT Paid + Income Tax + Other Deductions (Shares Sold is a capital sale, not income, so it's excluded from Total Income). Tap or hover <strong>Total Income</strong>/<strong>Total Expenses</strong>/<strong>Income Tax</strong>/<strong>Offsets</strong>/<strong>Liquid Savings</strong> for that year's line-by-line breakdown, including how Income Tax is actually calculated and exactly how a surplus or shortfall gets split between offsets, liquid, shares and super. Scroll right for the full column-by-column detail.</p>`;
   html += `<table><thead><tr>
       <th>Year</th><th>Age (J/R)</th><th>Status</th><th>Super Access</th>
       <th>Total Income</th><th>Total Expenses</th>
@@ -2330,7 +2335,10 @@ function renderFireTable(sim) {
           onclick="toggleFireCalc(this,${r.year},'tax')"
           onmouseenter="showFireCalc(this,${r.year},'tax')"
           onmouseleave="hideFireCalc()">${r.incomeTax?fmt(r.incomeTax):'–'}</td>
-      <td>${fmt(r.offsets)}</td>
+      <td class="fire-calc-cell" style="cursor:pointer"
+          onclick="toggleFireCalc(this,${r.year},'offsets')"
+          onmouseenter="showFireCalc(this,${r.year},'offsets')"
+          onmouseleave="hideFireCalc()">${fmt(r.offsets)}</td>
       <td style="color:var(--red)">${fmt(r.loans)}</td>
       <td style="color:var(--txt3)">${fmt(r.interest)}</td>
       <td style="color:var(--txt3)">${fmt(r.principal)}</td>
@@ -2453,6 +2461,20 @@ function fireRowTooltipHtml(year, type) {
       <div class="kt-raw">Rhea: Salary ${fmt(r.rheaTaxableIncome - r.investmentShare)} + Investment Share ${signedTax(r.investmentShare)} = Taxable Income ${signedTax(r.rheaTaxableIncome)} → Tax ${fmt(r.rheaTax)}</div>
       <div class="kt-cur" style="margin-top:4px">Total Income Tax: <b>${fmt(r.incomeTax)}</b></div>`;
   }
+  if (type === 'offsets') {
+    // Offsets only ever move via a surplus filling them, a shortfall
+    // draining them, or a sweep to Liquid Savings the instant their
+    // linked loan is fully paid off — nothing else touches this balance
+    // (no growth applies to an offset account), so this walk is exact.
+    const cashLine = r.netCash >= 0
+      ? `Surplus → Offsets Filled ${fmt(r.offsetsFilled)} first (highest-rate loan first, each capped at its own loan balance)${r.liquidOverflow ? `; the rest, ${fmt(r.liquidOverflow)}, spilled into Liquid Savings` : ''}.`
+      : `Shortfall → Offsets Drawn ${fmt(r.offsetsDrawn)} (lowest-rate loan first, to preserve the highest-value offset as long as possible).`;
+    return `<div class="kt-title">Offsets — ${year}</div>
+      <div class="kt-expr">Start ${fmt(r.offsetsStart)} − Offset Sweep ${fmt(r.offsetSweep)} + Offsets Filled ${fmt(r.offsetsFilled)} − Offsets Drawn ${fmt(r.offsetsDrawn)}</div>
+      <div class="kt-cur">Offsets: <b>${fmt(r.offsets)}</b></div>
+      <div class="kt-raw" style="margin-top:6px">${cashLine}</div>
+      <div class="kt-raw">Offset Sweep moves this year's offset to Liquid Savings the moment its linked loan hits $0 — it's no longer offsetting anything.</div>`;
+  }
   if (type === 'liquid') {
     // Reconcile Total Income/Total Expenses down to Net Cash Flow, then
     // show where that cash actually went — a surplus can mostly fill
@@ -2483,7 +2505,7 @@ function showFireCalc(el, year, type) {
   const html = fireRowTooltipHtml(year, type);
   if (!tip || !html) return;
   tip.innerHTML = html;
-  tip.classList.toggle('wide', type === 'liquid' || type === 'tax');
+  tip.classList.toggle('wide', type === 'liquid' || type === 'tax' || type === 'offsets');
   tip.classList.add('show');
   positionKpiTooltip(el, tip);
 }
