@@ -1038,7 +1038,7 @@ tr:nth-child(even) td { background: #192433; }
       <button class="btn-sm" onclick="resetFireOverrides()">↺ Clear edits</button>
     </div>
     <p style="font-size:.7rem;color:var(--txt3);margin-bottom:10px">
-      Tap <strong>Expenses</strong> or <strong>One-off</strong> for any year to override it and see the effect on when funds run out. Edits aren't saved — Reset above clears them, as does the Quick Levers reset.
+      Tap <strong>Expenses</strong> or <strong>One-off</strong> for any year to override it and see the effect on when funds run out. One-off also has a destination dropdown — e.g. a house renovation or moving costs can hit "Cash flow" (default: runs through the usual surplus/shortfall waterfall), go straight onto the Home Loan (a redraw — increases what you owe, or pays it down early for a positive amount), draw from/deposit into the Home Loan Offset, or draw from/add to Liquid Savings directly, bypassing the waterfall. Edits aren't saved — Reset above clears them, as does the Quick Levers reset.
     </p>
     <div class="tbl-scroll" id="fire-table-wrap" style="max-height:360px;overflow-y:auto"></div>
   </div>
@@ -2071,6 +2071,65 @@ function simulateFireProjection(row, lastRow, maxYears, mcVol) {
       }
     });
 
+    // Destination-specific one-off: lets a lump-sum amount (e.g. a
+    // renovation or moving costs) hit the home loan, its offset, or
+    // liquid savings directly, instead of always flowing through the
+    // general surplus/shortfall cashflow waterfall ('cash', the
+    // default/legacy behaviour — see netCash below). Applied here, before
+    // this year's loan interest/amortization, so a redraw correctly
+    // accrues interest for the rest of the year and an extra repayment
+    // correctly saves it, same as a scheduled sale above.
+    let oneOffLoanAdj = 0, oneOffOffsetAdj = 0, oneOffLiquidAdj = 0;
+    if (ov && ov.oneOff && ov.oneOffDest && ov.oneOffDest !== 'cash') {
+      const amt = ov.oneOff;
+      const liquidBefore = liquid;
+      if (ov.oneOffDest === 'loan') {
+        const loan = pools.loans.bnHomeLoan;
+        const loanBefore = loan.balance;
+        if (amt >= 0) {
+          // Extra repayment: pays down what's left; any amount beyond
+          // the remaining balance spills into liquid savings rather than
+          // vanishing.
+          const pay = Math.min(amt, loan.balance);
+          loan.balance -= pay;
+          liquid += (amt - pay);
+        } else {
+          // Expense funded by redraw: simply increases what's owed —
+          // this app doesn't model a borrowing-capacity limit anywhere
+          // else, so none is applied here either.
+          loan.balance -= amt;
+        }
+        oneOffLoanAdj = loan.balance - loanBefore;
+      } else if (ov.oneOffDest === 'offset') {
+        const key = LOAN_OFFSET_KEY.bnHomeLoan;
+        const cur = pools.offsets[key] || 0;
+        if (amt >= 0) {
+          // Extra deposit: capped at the loan's own balance (can't offset
+          // more than you owe, consistent with fillOffsets elsewhere);
+          // any excess spills into liquid savings.
+          const room = Math.max(0, pools.loans.bnHomeLoan.balance - cur);
+          const deposit = Math.min(amt, room);
+          pools.offsets[key] = cur + deposit;
+          liquid += (amt - deposit);
+        } else {
+          // Expense funded from the offset: floored at 0 — if it can't
+          // cover the expense in full, the shortfall isn't funded from
+          // here (choose Liquid Savings instead, or raise the offset).
+          pools.offsets[key] = Math.max(0, cur + amt);
+        }
+        oneOffOffsetAdj = (pools.offsets[key] || 0) - cur;
+      } else if (ov.oneOffDest === 'liquid') {
+        liquid += amt;
+        if (liquid < 0) {
+          // Drawing more than you've actually saved is a real
+          // insolvency event, same as the general shortfall case below.
+          if (fundsOutAge == null) fundsOutAge = johnAge;
+          liquid = 0;
+        }
+      }
+      oneOffLiquidAdj = liquid - liquidBefore;
+    }
+
     // Income this year, on start-of-year balances — on top of capital growth.
     const shareIncome = pools.shares.reduce((a,s) => a + (s.sold ? 0 : s.value * divYield), 0);
     const rentGross = pools.properties.reduce((a,p) => a + (p.sold ? 0 : (propertyRent[p.key]||0)), 0);
@@ -2157,7 +2216,7 @@ function simulateFireProjection(row, lastRow, maxYears, mcVol) {
     // retirement shortfall does, rather than silently vanishing.
     let netCash = workIncome + shareIncome + rentIncome + otherTaxableIncome - otherTaxDeductions
       - expenses - loanRepayTotal + savingsTopUp - incomeTax;
-    if (ov && ov.oneOff) netCash += ov.oneOff;
+    if (ov && ov.oneOff && (!ov.oneOffDest || ov.oneOffDest === 'cash')) netCash += ov.oneOff;
 
     // Where the year's surplus/shortfall actually went — tracked for the
     // Liquid Savings breakdown tooltip, since only part of it may reach
@@ -2220,7 +2279,8 @@ function simulateFireProjection(row, lastRow, maxYears, mcVol) {
     const totalExpenses = expenses + loanRepayTotal + cgtPaid + incomeTax + otherTaxDeductions;
     rows.push({
       year: calYear, age: johnAge, rheaAge, retired, superAccessible, superAccessPct,
-      expenses, oneOff: (ov&&ov.oneOff)||0,
+      expenses, oneOff: (ov&&ov.oneOff)||0, oneOffDest: (ov&&ov.oneOffDest)||'cash',
+      oneOffLoanAdj, oneOffOffsetAdj, oneOffLiquidAdj,
       workIncome, shareIncome, rentIncome, totalIncome,
       sharesSoldGross, cgtPaid, incomeTax, totalExpenses, superContrib,
       interest: interestTotal, principal: principalTotal, loanRepay: loanRepayTotal,
@@ -2481,6 +2541,17 @@ function updateFireOverride(year, field, val) {
   renderFireProjection();
 }
 
+// Where a year's One-off amount is applied — 'cash' (default) runs it
+// through the normal surplus/shortfall waterfall; 'loan'/'offset'/
+// 'liquid' hit that account directly instead (see simulateFireProjection).
+function updateFireOverrideDest(year, val) {
+  if (!FIRE_OVERRIDES[year]) FIRE_OVERRIDES[year] = {};
+  if (!val || val === 'cash') delete FIRE_OVERRIDES[year].oneOffDest;
+  else FIRE_OVERRIDES[year].oneOffDest = val;
+  if (!Object.keys(FIRE_OVERRIDES[year]).length) delete FIRE_OVERRIDES[year];
+  renderFireProjection();
+}
+
 function renderFireTable(sim) {
   const wrap = document.getElementById('fire-table-wrap');
   if (!wrap) return;
@@ -2540,9 +2611,18 @@ function renderFireTable(sim) {
       <td><input type="number" value="${Math.round(r.expenses)}" placeholder="0"
             onchange="updateFireOverride(${r.year},'expenses',this.value)"
             style="width:76px;text-align:right;background:var(--bg3);border:1px solid var(--border);color:var(--txt);border-radius:5px;padding:3px 4px;font-size:.68rem"></td>
-      <td><input type="number" value="${r.oneOff || ''}" placeholder="0"
+      <td>
+        <input type="number" value="${r.oneOff || ''}" placeholder="0"
             onchange="updateFireOverride(${r.year},'oneOff',this.value)"
-            style="width:68px;text-align:right;background:var(--bg3);border:1px solid var(--border);color:var(--txt);border-radius:5px;padding:3px 4px;font-size:.68rem"></td>
+            style="width:68px;text-align:right;background:var(--bg3);border:1px solid var(--border);color:var(--txt);border-radius:5px;padding:3px 4px;font-size:.68rem;margin-bottom:3px">
+        <select onchange="updateFireOverrideDest(${r.year},this.value)"
+            style="width:68px;background:var(--bg3);border:1px solid var(--border);color:var(--txt);border-radius:5px;padding:2px 1px;font-size:.6rem">
+          <option value="cash" ${(!r.oneOffDest||r.oneOffDest==='cash')?'selected':''}>Cash flow</option>
+          <option value="loan" ${r.oneOffDest==='loan'?'selected':''}>Home Loan</option>
+          <option value="offset" ${r.oneOffDest==='offset'?'selected':''}>Offset</option>
+          <option value="liquid" ${r.oneOffDest==='liquid'?'selected':''}>Liquid Sav.</option>
+        </select>
+      </td>
       <td style="color:${fundOut?'var(--red)':'var(--txt)'};font-weight:600">${fmt(r.netWorth)}</td>
     </tr>`;
   });
@@ -2648,19 +2728,22 @@ function fireRowTooltipHtml(year, type) {
       <div class="kt-raw">Rhea: Salary ${fmt(r.rheaTaxableIncome - r.investmentShare)} + Investment Share ${signedTax(r.investmentShare)} = Taxable Income ${signedTax(r.rheaTaxableIncome)} → Tax ${fmt(r.rheaTax)}</div>
       <div class="kt-cur" style="margin-top:4px">Total Income Tax: <b>${fmt(r.incomeTax)}</b></div>`;
   }
+  const oneOffDestLabel = d => d === 'loan' ? 'the Home Loan (redraw/extra repayment)' : d === 'offset' ? 'the Home Loan Offset' : 'Liquid Savings';
   if (type === 'offsets') {
     // Offsets only ever move via a surplus filling them, a shortfall
-    // draining them, or a sweep to Liquid Savings the instant their
-    // linked loan is fully paid off — nothing else touches this balance
-    // (no growth applies to an offset account), so this walk is exact.
+    // draining them, a sweep to Liquid Savings the instant their linked
+    // loan is fully paid off, or a destination='offset' one-off applied
+    // directly (oneOffOffsetAdj) — nothing else touches this balance (no
+    // growth applies to an offset account), so this walk is exact.
     const cashLine = r.netCash >= 0
       ? `Surplus → Offsets Filled ${fmt(r.offsetsFilled)} first (highest-rate loan first, each capped at its own loan balance)${r.liquidOverflow ? `; the rest, ${fmt(r.liquidOverflow)}, spilled into Liquid Savings` : ''}.`
       : `Shortfall → Offsets Drawn ${fmt(r.offsetsDrawn)} (lowest-rate loan first, to preserve the highest-value offset as long as possible).`;
     return `<div class="kt-title">Offsets — ${year}</div>
-      <div class="kt-expr">Start ${fmt(r.offsetsStart)} − Offset Sweep ${fmt(r.offsetSweep)} + Offsets Filled ${fmt(r.offsetsFilled)} − Offsets Drawn ${fmt(r.offsetsDrawn)}</div>
+      <div class="kt-expr">Start ${fmt(r.offsetsStart)} − Offset Sweep ${fmt(r.offsetSweep)} + Offsets Filled ${fmt(r.offsetsFilled)} − Offsets Drawn ${fmt(r.offsetsDrawn)}${r.oneOffOffsetAdj ? ' + One-off (direct) '+signedTax(r.oneOffOffsetAdj) : ''}</div>
       <div class="kt-cur">Offsets: <b>${fmt(r.offsets)}</b></div>
       <div class="kt-raw" style="margin-top:6px">${cashLine}</div>
-      <div class="kt-raw">Offset Sweep moves this year's offset to Liquid Savings the moment its linked loan hits $0 — it's no longer offsetting anything.</div>`;
+      <div class="kt-raw">Offset Sweep moves this year's offset to Liquid Savings the moment its linked loan hits $0 — it's no longer offsetting anything.</div>
+      ${r.oneOffDest === 'offset' && r.oneOff ? `<div class="kt-raw">This year's One-off of ${signedTax(r.oneOff)} was applied directly to ${oneOffDestLabel(r.oneOffDest)}, bypassing the usual cashflow waterfall.</div>` : ''}`;
   }
   if (type === 'liquid') {
     // Reconcile Total Income/Total Expenses down to Net Cash Flow, then
@@ -2680,10 +2763,11 @@ function fireRowTooltipHtml(year, type) {
         + (r.superDrawn ? ` + Super ${fmt(r.superDrawn)}` : '')
         + (r.unfundedShortfall > 0.01 ? ` + Unfunded ${fmt(r.unfundedShortfall)}` : '');
     return `<div class="kt-title">Liquid Savings — ${year}</div>
-      <div class="kt-expr">Start ${fmt(r.liquidStart)} + Sale Proceeds ${fmt(r.scheduledSaleProceeds)} + Offset Sweep ${fmt(r.offsetSweep)} + Liquid Overflow ${fmt(r.liquidOverflow)} − Liquid Drawn ${fmt(r.liquidDrawn)} + Growth ${signed(r.liquidGrowth)}</div>
+      <div class="kt-expr">Start ${fmt(r.liquidStart)} + Sale Proceeds ${fmt(r.scheduledSaleProceeds)} + Offset Sweep ${fmt(r.offsetSweep)} + Liquid Overflow ${fmt(r.liquidOverflow)} − Liquid Drawn ${fmt(r.liquidDrawn)}${r.oneOffLiquidAdj ? ' + One-off (direct) '+signed(r.oneOffLiquidAdj) : ''} + Growth ${signed(r.liquidGrowth)}</div>
       <div class="kt-cur">Liquid Savings: <b>${fmt(r.liquid)}</b></div>
-      <div class="kt-raw" style="margin-top:6px">Net Cash Flow = Total Income ${fmt(r.totalIncome)} − Total Expenses ${fmt(r.totalExpenses)} + CGT Paid ${fmt(r.cgtPaid)} + Savings Top-Up ${fmt(r.savingsTopUp)}${r.oneOff ? ' + One-off '+signed(r.oneOff) : ''} = ${signed(r.netCash)}</div>
-      <div class="kt-raw" style="margin-top:4px">${cashLine}</div>`;
+      <div class="kt-raw" style="margin-top:6px">Net Cash Flow = Total Income ${fmt(r.totalIncome)} − Total Expenses ${fmt(r.totalExpenses)} + CGT Paid ${fmt(r.cgtPaid)} + Savings Top-Up ${fmt(r.savingsTopUp)}${(r.oneOff && r.oneOffDest==='cash') ? ' + One-off '+signed(r.oneOff) : ''} = ${signed(r.netCash)}</div>
+      <div class="kt-raw" style="margin-top:4px">${cashLine}</div>
+      ${r.oneOffDest !== 'cash' && r.oneOff ? `<div class="kt-raw">This year's One-off of ${signed(r.oneOff)} was applied directly to ${oneOffDestLabel(r.oneOffDest)}, bypassing the usual cashflow waterfall${(r.oneOffDest !== 'liquid' && r.oneOffLiquidAdj) ? ` (${fmt(Math.abs(r.oneOffLiquidAdj))} of it spilled into Liquid Savings as overflow)` : ''}.</div>` : ''}`;
   }
   return null;
 }
