@@ -1473,6 +1473,10 @@ function renderFireChart() {
 // ══════════════════════════════════════════════════════════════════
 const LEVER_KEYS = ['johnAge','johnRetireAge','rheaAge','rheaRetireAge','monthlyExpenses','retireSpendPct','expectedReturn','propertyGrowth','shareGrowthRate','shareDividendYield','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContribPct','rheaSuperContribPct','inflationRate','monthlySavings','loanTermYears','cgtRate','costBasePct','investIncomeTaxRate'];
 let fireLevers = null;
+// Last simulated projection, kept around so the Total Income/Expenses
+// breakdown tooltips in the year-by-year table can look up a row's
+// component figures without re-running the simulation.
+let lastFireSim = null;
 let fireRetireTrigger = 'both';
 // "Sell shares as needed" strategy: ON means a retirement shortfall (after
 // liquid/dividends/rent, before super) is met by selling only as many
@@ -1798,12 +1802,17 @@ function drainOffsets(pools, amount, orderKeys) {
 // overflow lands in liquid savings — it doesn't just sit in liquid. A
 // SHORTFALL year draws liquid savings first, then offsets (lowest-rate
 // loan first, to preserve the most valuable offset longest), then — if
-// "Auto-Sell Shares" is on and retired — sells just enough shares (net of
-// CGT) to cover the rest, then super once both partners are
-// SUPER_ACCESS_AGE+ (pre-access, a shortfall can't touch super at all and
-// still counts as funds running out). The instant a loan's balance hits
-// zero, its linked offset — no longer serving any purpose — sweeps into
-// liquid savings once.
+// "Auto-Sell Shares" is on — sells just enough shares (net of CGT) to
+// cover the rest, then super once both partners are SUPER_ACCESS_AGE+
+// (pre-access, a shortfall can't touch super at all). This whole ladder
+// applies whether or not you've retired, so a working-years shortfall
+// (spending more than you earn) draws down the same real buffers a
+// retirement shortfall does, rather than silently vanishing. Funds
+// running out — unable to cover a shortfall even after exhausting every
+// available source — is flagged (fundsOutAge) the first time it actually
+// happens, at any age. The instant a loan's balance hits zero, its
+// linked offset — no longer serving any purpose — sweeps into liquid
+// savings once.
 //
 // Expenses inflate every year at inflationRate and additionally step to
 // retireSpendPct of their then-current level once retirement triggers
@@ -1941,7 +1950,10 @@ function simulateFireProjection(row, lastRow, maxYears) {
     const investIncomeTax = bothRetired ? 0 : (shareIncome + rentIncome) * investTaxRate;
 
     // Unified cashflow: positive years fund offsets (then liquid), negative
-    // years draw liquid (then offsets, then auto-sold shares, then super).
+    // years draw liquid (then offsets, then auto-sold shares, then super) —
+    // this ladder applies whether or not you've retired, so a working-years
+    // shortfall (income less than expenses) draws down the same way a
+    // retirement shortfall does, rather than silently vanishing.
     let netCash = workIncome + shareIncome + rentIncome - expenses - loanRepayTotal + savingsTopUp - investIncomeTax;
     if (ov && ov.oneOff) netCash += ov.oneOff;
 
@@ -1958,7 +1970,7 @@ function simulateFireProjection(row, lastRow, maxYears) {
         const fromOffsets = drainOffsets(pools, shortfall, offsetKeysByRateAsc);
         shortfall -= fromOffsets;
       }
-      if (shortfall > 0.01 && fireAutoSellShares && retired) {
+      if (shortfall > 0.01 && fireAutoSellShares) {
         const sale = sellSharesForNet(pools, shortfall, costBasePct, cgtRate);
         shortfall -= sale.net;
         cgtPaid += sale.tax; sharesSoldGross += sale.grossSold;
@@ -1968,7 +1980,9 @@ function simulateFireProjection(row, lastRow, maxYears) {
         superBalance -= superDrawn;
         shortfall -= superDrawn;
       }
-      if (retired && shortfall > 0.01 && fundsOutAge == null) fundsOutAge = johnAge;
+      // Funds running out is a real insolvency event at any age, not just
+      // in retirement — flag it the first time it actually happens.
+      if (shortfall > 0.01 && fundsOutAge == null) fundsOutAge = johnAge;
     }
     liquid = Math.max(0, liquid);
 
@@ -2058,6 +2072,7 @@ function renderFireProjection() {
   }
 
   const sim = simulateFireProjection(row, DATA[DATA.length-1]);
+  lastFireSim = sim;
 
   if (banner) {
     banner.style.display = 'block';
@@ -2152,7 +2167,7 @@ function renderFireTable(sim) {
   const wrap = document.getElementById('fire-table-wrap');
   if (!wrap) return;
   const showRows = sim.rows.slice(0, 50);
-  let html = `<p style="font-size:.65rem;color:var(--txt3);margin-bottom:6px">Net Worth = Liquid Savings + Super + Property + Shares + Offsets − Loans. Super is locked until both are ${SUPER_ACCESS_AGE} (Access column). Total Income = Work + Share + Rent Income; Total Expenses = Expenses + Loan Repay + CGT Paid + Invest Tax (Shares Sold is a capital sale, not income, so it's excluded from Total Income). Scroll right for the full breakdown.</p>`;
+  let html = `<p style="font-size:.65rem;color:var(--txt3);margin-bottom:6px">Net Worth = Liquid Savings + Super + Property + Shares + Offsets − Loans. Super is locked until both are ${SUPER_ACCESS_AGE} (Access column). Total Income = Work + Share + Rent Income; Total Expenses = Expenses + Loan Repay + CGT Paid + Invest Tax (Shares Sold is a capital sale, not income, so it's excluded from Total Income). Tap or hover <strong>Total Income</strong>/<strong>Total Expenses</strong> for that year's line-by-line breakdown. Scroll right for the full column-by-column detail.</p>`;
   html += `<table><thead><tr>
       <th>Year</th><th>Age (J/R)</th><th>Status</th><th>Super Access</th>
       <th>Total Income</th><th>Total Expenses</th>
@@ -2170,8 +2185,14 @@ function renderFireTable(sim) {
       <td>${r.age}/${r.rheaAge}</td>
       <td style="color:${r.retired?'var(--amber)':'var(--txt3)'}">${r.retired?'Retired':'Working'}</td>
       <td style="color:${r.superAccessible?'var(--green)':'var(--txt3)'}">${r.superAccessible?'Unlocked':'Locked'}</td>
-      <td style="color:var(--green);font-weight:600">${fmt(r.totalIncome)}</td>
-      <td style="color:var(--red);font-weight:600">${fmt(r.totalExpenses)}</td>
+      <td class="fire-calc-cell" style="color:var(--green);font-weight:600;cursor:pointer"
+          onclick="toggleFireCalc(this,${r.year},'income')"
+          onmouseenter="showFireCalc(this,${r.year},'income')"
+          onmouseleave="hideFireCalc()">${fmt(r.totalIncome)}</td>
+      <td class="fire-calc-cell" style="color:var(--red);font-weight:600;cursor:pointer"
+          onclick="toggleFireCalc(this,${r.year},'expenses')"
+          onmouseenter="showFireCalc(this,${r.year},'expenses')"
+          onmouseleave="hideFireCalc()">${fmt(r.totalExpenses)}</td>
       <td style="color:${r.workIncome?'var(--green)':'var(--txt3)'}">${r.workIncome?fmt(r.workIncome):'–'}</td>
       <td>${fmt(r.property)}</td>
       <td>${fmt(r.shares)}</td>
@@ -2266,11 +2287,57 @@ function toggleKpiCalc(el, key) {
   }
 }
 document.addEventListener('click', e => {
-  if (!e.target.closest('.kpi-card') && !e.target.closest('#kpi-tooltip')) {
+  if (!e.target.closest('.kpi-card') && !e.target.closest('.fire-calc-cell') && !e.target.closest('#kpi-tooltip')) {
     kpiPinnedKey = null;
+    firePinnedKey = null;
     document.getElementById('kpi-tooltip')?.classList.remove('show');
   }
 });
+
+// ══════════════════════════════════════════════════════════════════
+//  FIRE TABLE CALC TOOLTIP — Total Income/Expenses line-by-line breakdown
+// ══════════════════════════════════════════════════════════════════
+let firePinnedKey = null;
+function fireRowTooltipHtml(year, type) {
+  if (!lastFireSim) return null;
+  const r = lastFireSim.rows.find(x => x.year === year);
+  if (!r) return null;
+  if (type === 'income') {
+    return `<div class="kt-title">Total Income — ${year}</div>
+      <div class="kt-expr">Work Income ${fmt(r.workIncome)} + Share Income ${fmt(r.shareIncome)} + Rent Income ${fmt(r.rentIncome)}</div>
+      <div class="kt-cur">Total Income: <b>${fmt(r.totalIncome)}</b></div>
+      <div class="kt-raw" style="margin-top:6px">Shares Sold (${fmt(r.sharesSoldGross)}) is a capital sale, not income, so it's excluded here.</div>`;
+  }
+  if (type === 'expenses') {
+    return `<div class="kt-title">Total Expenses — ${year}</div>
+      <div class="kt-expr">Expenses ${fmt(r.expenses)} + Loan Repay ${fmt(r.loanRepay)} + CGT Paid ${fmt(r.cgtPaid)} + Invest Tax ${fmt(r.investIncomeTax)}</div>
+      <div class="kt-cur">Total Expenses: <b>${fmt(r.totalExpenses)}</b></div>`;
+  }
+  return null;
+}
+function showFireCalc(el, year, type) {
+  const tip = document.getElementById('kpi-tooltip');
+  const html = fireRowTooltipHtml(year, type);
+  if (!tip || !html) return;
+  tip.innerHTML = html;
+  tip.classList.add('show');
+  positionKpiTooltip(el, tip);
+}
+function hideFireCalc() {
+  if (firePinnedKey) return;
+  document.getElementById('kpi-tooltip')?.classList.remove('show');
+}
+function toggleFireCalc(el, year, type) {
+  const tip = document.getElementById('kpi-tooltip');
+  const k = year + ':' + type;
+  if (firePinnedKey === k) {
+    firePinnedKey = null;
+    tip?.classList.remove('show');
+  } else {
+    firePinnedKey = k;
+    showFireCalc(el, year, type);
+  }
+}
 
 // ══════════════════════════════════════════════════════════════════
 //  CHART HELPERS
