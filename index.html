@@ -872,6 +872,18 @@ tr:nth-child(even) td { background: #192433; }
     </div>
 
     <div style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
+        <span>Return Volatility (Monte Carlo, Std Dev %)</span><span id="lv-returnVolatility-val" style="color:var(--blue);font-weight:600"></span>
+      </div>
+      <input type="range" id="lv-returnVolatility" min="0" max="30" step="1" oninput="updateLever('returnVolatility',this.value)" style="width:100%;margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
+        <span>Inflation Volatility (Monte Carlo, Std Dev %)</span><span id="lv-inflationVolatility-val" style="color:var(--blue);font-weight:600"></span>
+      </div>
+      <input type="range" id="lv-inflationVolatility" min="0" max="10" step="0.25" oninput="updateLever('inflationVolatility',this.value)" style="width:100%">
+      <p style="font-size:.65rem;color:var(--txt3);margin-top:3px">Redraws Expected Return/Property Growth/Share Growth and Inflation randomly around their assumptions above, every year, across 300 simulated runs — shows up as a shaded band on the Projected Net Worth chart (10th-90th percentile) and a Monte Carlo Success Rate below, rather than just one single-path line. Set both to 0 to turn it off.</p>
+    </div>
+
+    <div style="margin-bottom:14px">
       <div style="font-size:.68rem;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Monthly Rent — per property (income)</div>
       <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
         <span>Acacia House</span><span id="lv-rentAcaciaHouse-val" style="color:var(--blue);font-weight:600"></span>
@@ -1509,7 +1521,7 @@ function renderFireChart() {
 //  simulation driven by on-page sliders. Pure what-if: never written
 //  back to RAW/Drive.
 // ══════════════════════════════════════════════════════════════════
-const LEVER_KEYS = ['johnAge','johnRetireAge','rheaAge','rheaRetireAge','monthlyExpenses','retireSpendPct','lateRetireYears','lateRetireSpendPct','expectedReturn','propertyGrowth','shareGrowthRate','shareDividendYield','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContribPct','rheaSuperContribPct','inflationRate','monthlySavings','loanTermYears','cgtRate','costBasePct','otherTaxableIncome','otherTaxDeductions'];
+const LEVER_KEYS = ['johnAge','johnRetireAge','rheaAge','rheaRetireAge','monthlyExpenses','retireSpendPct','lateRetireYears','lateRetireSpendPct','expectedReturn','propertyGrowth','shareGrowthRate','shareDividendYield','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContribPct','rheaSuperContribPct','inflationRate','returnVolatility','inflationVolatility','monthlySavings','loanTermYears','cgtRate','costBasePct','otherTaxableIncome','otherTaxDeductions'];
 let fireLevers = null;
 // Last simulated projection, kept around so the Total Income/Expenses
 // breakdown tooltips in the year-by-year table can look up a row's
@@ -1560,6 +1572,15 @@ function PMT(rate, nper, pv) {
   if (nper <= 0 || pv <= 0) return 0;
   if (rate === 0) return pv / nper;
   return (pv * rate) / (1 - Math.pow(1 + rate, -nper));
+}
+
+// Standard normal random draw (Box-Muller) for the Monte Carlo confidence
+// bands below — mean 0, stdev 1; callers scale by their own stdev.
+function randNormal() {
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 }
 
 let FIRE_SALES = [];
@@ -1658,6 +1679,9 @@ function getFireLeverRow() {
       johnSuperContribPct: last.johnSuperContribPct != null ? last.johnSuperContribPct : 14,
       rheaSuperContribPct: last.rheaSuperContribPct != null ? last.rheaSuperContribPct : 14,
       inflationRate:   last.inflationRate || 2.5,
+      // Monte Carlo confidence band — set both to 0 to turn it off.
+      returnVolatility: 12,
+      inflationVolatility: 1.5,
       monthlySavings:  last.monthlySavings || 0,
       loanTermYears:   last.loanTermYears || 25,
       cgtRate:         last.cgtRate != null ? last.cgtRate : 23.5,
@@ -1687,6 +1711,8 @@ function getFireLeverRow() {
     rentalExpensePct: fireLevers.rentalExpensePct,
     payRiseRate: fireLevers.payRiseRate,
     inflationRate: fireLevers.inflationRate,
+    returnVolatility: fireLevers.returnVolatility,
+    inflationVolatility: fireLevers.inflationVolatility,
     loanTermYears: fireLevers.loanTermYears,
     cgtRate: fireLevers.cgtRate,
     otherTaxableIncome: fireLevers.otherTaxableIncome,
@@ -1926,7 +1952,17 @@ function drainOffsets(pools, amount, orderKeys) {
 // be overridden and/or a one-off amount (positive or negative) added, for
 // "what if this year is
 // different" exploration in the table below.
-function simulateFireProjection(row, lastRow, maxYears) {
+// mcVol (optional): { returnVol, inflationVol } in % stdev, for the Monte
+// Carlo confidence bands. When provided, expectedReturn/propertyGrowth/
+// shareGrowthRate/inflationRate are each redrawn from a normal
+// distribution every single year (independently per asset class, not
+// correlated) instead of staying fixed for the whole run — this is what
+// actually produces a spread of outcomes, including sequence-of-returns
+// risk (a bad run of years right as you start drawing down), which a
+// static up/down shift of the same assumption can't represent. Omitted
+// entirely, the function behaves exactly as it always has (deterministic,
+// single path) — every existing caller is unaffected.
+function simulateFireProjection(row, lastRow, maxYears, mcVol) {
   maxYears = maxYears || 60;
   const r = (row.expectedReturn || 7) / 100;
   const pg = (row.propertyGrowth || 4) / 100;
@@ -1974,6 +2010,15 @@ function simulateFireProjection(row, lastRow, maxYears) {
 
   for (let i = 0; i < maxYears; i++) {
     const calYear = thisYear + i;
+    // Monte Carlo mode redraws each year's rates from a normal
+    // distribution around the fixed assumptions above (independently per
+    // asset class); deterministic mode (mcVol omitted) just reuses the
+    // same fixed rate every year, exactly as before. Clamped to a sane
+    // range so a rare extreme draw can't produce a nonsensical return.
+    const yearR    = mcVol ? Math.max(-0.6, Math.min(0.6, r    + randNormal() * (mcVol.returnVol||0)/100)) : r;
+    const yearPg   = mcVol ? Math.max(-0.6, Math.min(0.6, pg   + randNormal() * (mcVol.returnVol||0)/100)) : pg;
+    const yearSg   = mcVol ? Math.max(-0.6, Math.min(0.6, sg   + randNormal() * (mcVol.returnVol||0)/100)) : sg;
+    const yearInfl = mcVol ? Math.max(-0.05, Math.min(0.15, infl + randNormal() * (mcVol.inflationVol||0)/100)) : infl;
     // Captured for the Liquid Savings / Offsets breakdown tooltips — the
     // balances before anything this year (sales, cashflow, growth) touches
     // them.
@@ -2148,12 +2193,12 @@ function simulateFireProjection(row, lastRow, maxYears) {
     }
     liquid = Math.max(0, liquid);
 
-    pools.properties.forEach(p => { if (!p.sold) p.value *= (1 + pg); });
-    pools.shares.forEach(s => { if (!s.sold) s.value *= (1 + sg); });
+    pools.properties.forEach(p => { if (!p.sold) p.value *= (1 + yearPg); });
+    pools.shares.forEach(s => { if (!s.sold) s.value *= (1 + yearSg); });
     const liquidPreGrowth = liquid;
-    liquid *= (1 + r);
+    liquid *= (1 + yearR);
     const liquidGrowth = liquid - liquidPreGrowth;
-    superBalance *= (1 + r);
+    superBalance *= (1 + yearR);
 
     const totalLoans = Object.values(pools.loans).reduce((a,l)=>a+l.balance,0);
     const totalOffsets = Object.values(pools.offsets).reduce((a,v)=>a+v,0);
@@ -2190,13 +2235,52 @@ function simulateFireProjection(row, lastRow, maxYears) {
       johnTaxableIncome, rheaTaxableIncome, johnTax, rheaTax,
     });
 
-    expenses *= (1 + infl);
+    expenses *= (1 + yearInfl);
     if (!johnRet) johnGrossSalaryAnnual *= (1 + payRise);
     if (!rheaRet) rheaGrossSalaryAnnual *= (1 + payRise);
     PROPERTY_ASSETS.forEach(p => { propertyRent[p.key] *= (1 + rentInfl); });
     johnAge++; rheaAge++;
   }
   return { rows, fundsOutAge };
+}
+
+// Number of randomized runs for the Monte Carlo confidence band —
+// 300 x 60 years is a few thousand simple arithmetic operations, fast
+// enough to re-run on every lever change without a visible delay.
+const MC_RUNS = 300;
+
+function percentile(sortedArr, p) {
+  const idx = (p / 100) * (sortedArr.length - 1);
+  const lo = Math.floor(idx), hi = Math.ceil(idx);
+  if (lo === hi) return sortedArr[lo];
+  return sortedArr[lo] + (sortedArr[hi] - sortedArr[lo]) * (idx - lo);
+}
+
+// Runs the FIRE simulation MC_RUNS times with randomized annual returns/
+// inflation (see mcVol in simulateFireProjection above) and aggregates
+// the resulting spread of outcomes into 10th/50th/90th percentile Net
+// Worth per year, plus the fraction of runs that never ran out of money.
+// Returns null (nothing to show beyond the single deterministic line) if
+// both volatility levers are 0.
+function runMonteCarlo(row, lastRow, maxYears) {
+  const returnVol = row.returnVolatility || 0, inflationVol = row.inflationVolatility || 0;
+  if (returnVol <= 0 && inflationVol <= 0) return null;
+  const mcVol = { returnVol, inflationVol };
+  const byYear = [];
+  let survived = 0;
+  for (let run = 0; run < MC_RUNS; run++) {
+    const sim = simulateFireProjection(row, lastRow, maxYears, mcVol);
+    if (sim.fundsOutAge == null) survived++;
+    sim.rows.forEach((r, i) => { (byYear[i] = byYear[i] || []).push(r.netWorth); });
+  }
+  const p10 = [], p50 = [], p90 = [];
+  byYear.forEach(vals => {
+    vals.sort((a, b) => a - b);
+    p10.push(percentile(vals, 10));
+    p50.push(percentile(vals, 50));
+    p90.push(percentile(vals, 90));
+  });
+  return { p10, p50, p90, successRate: survived / MC_RUNS, runs: MC_RUNS };
 }
 
 
@@ -2229,7 +2313,7 @@ function renderFireProjection() {
   const fmtLever = (k, v) => {
     if (k === 'monthlyExpenses' || k === 'monthlySavings' || k === 'rentAcaciaHouse' || k === 'rentBenNevis' || k === 'rentWarillaUnit' || k === 'otherTaxableIncome' || k === 'otherTaxDeductions') return fmt(v);
     if (k === 'expectedReturn' || k === 'retireSpendPct' || k === 'inflationRate' || k === 'propertyGrowth'
-      || k === 'shareGrowthRate' || k === 'shareDividendYield' || k === 'rentalIncreaseRate' || k === 'rentalExpensePct' || k === 'payRiseRate' || k === 'cgtRate' || k === 'costBasePct' || k === 'johnSuperContribPct' || k === 'rheaSuperContribPct' || k === 'lateRetireSpendPct') return v + '%';
+      || k === 'shareGrowthRate' || k === 'shareDividendYield' || k === 'rentalIncreaseRate' || k === 'rentalExpensePct' || k === 'payRiseRate' || k === 'cgtRate' || k === 'costBasePct' || k === 'johnSuperContribPct' || k === 'rheaSuperContribPct' || k === 'lateRetireSpendPct' || k === 'returnVolatility' || k === 'inflationVolatility') return v + '%';
     if (k === 'loanTermYears' || k === 'lateRetireYears') return v + ' yrs';
     return Math.round(v);
   };
@@ -2251,6 +2335,7 @@ function renderFireProjection() {
 
   const sim = simulateFireProjection(row, DATA[DATA.length-1]);
   lastFireSim = sim;
+  const mc = runMonteCarlo(row, DATA[DATA.length-1], 60);
 
   if (banner) {
     banner.style.display = 'block';
@@ -2270,10 +2355,15 @@ function renderFireProjection() {
   }
 
   if (statsEl) {
-    statsEl.innerHTML = [
+    const stats = [
       ['Funds Last Until', sim.fundsOutAge != null ? ("John's age "+sim.fundsOutAge) : `60+ yrs`, sim.fundsOutAge != null ? '#e74c3c' : '#27ae60'],
       ['FIRE Number (levers)', fmt(row.fireNumber), '#e67e22'],
-    ].map(([lbl,val,c]) => `
+    ];
+    if (mc) {
+      const pct = Math.round(mc.successRate * 100);
+      stats.push(['Monte Carlo Success Rate', `${pct}% (${Math.round(mc.successRate*mc.runs)}/${mc.runs} runs)`, pct >= 90 ? '#27ae60' : pct >= 70 ? '#e67e22' : '#e74c3c']);
+    }
+    statsEl.innerHTML = stats.map(([lbl,val,c]) => `
       <div class="kpi-card" style="border-left-color:${c}">
         <div class="kpi-lbl">${lbl}</div>
         <div class="kpi-val" style="color:${c};font-size:1.1rem">${val}</div>
@@ -2282,13 +2372,34 @@ function renderFireProjection() {
 
   const labels = sim.rows.map(r => 'Age '+r.age);
   destroyChart('ch-fire-proj');
+  const datasets = [];
+  if (mc) {
+    // Drawn first (so the bold median line below sits on top): the p90
+    // line is an invisible boundary, and p10 fills up to it, shading the
+    // 10th-90th percentile spread of simulated outcomes behind the main
+    // projection.
+    datasets.push({
+      label:'90th Percentile', data: mc.p90,
+      borderColor:'transparent', backgroundColor:'transparent', fill:false, tension:.3, pointRadius:0, borderWidth:0
+    });
+    datasets.push({
+      label:'Monte Carlo Range (10th-90th percentile)', data: mc.p10,
+      borderColor:'transparent', backgroundColor:'#5eead422', fill:'-1', tension:.3, pointRadius:0, borderWidth:0
+    });
+  }
+  datasets.push({
+    label:'Projected Net Worth', data: sim.rows.map(r=>r.netWorth),
+    borderColor:'#5eead4', backgroundColor:'#5eead422', fill: mc ? false : true, tension:.3, pointRadius:0, borderWidth:2.5
+  });
+  const fireProjOpts = baseOpts();
+  // Hide the invisible p90 boundary dataset from the legend — it exists
+  // only so the p10 dataset has something to fill up to; it's not a
+  // series anyone needs to read.
+  fireProjOpts.plugins.legend.labels.filter = item => item.text !== '90th Percentile';
   CHARTS['ch-fire-proj'] = new Chart(document.getElementById('ch-fire-proj'), {
     type:'line',
-    data:{ labels, datasets:[{
-      label:'Projected Net Worth', data: sim.rows.map(r=>r.netWorth),
-      borderColor:'#5eead4', backgroundColor:'#5eead422', fill:true, tension:.3, pointRadius:0, borderWidth:2.5
-    }] },
-    options: baseOpts()
+    data:{ labels, datasets },
+    options: fireProjOpts
   });
 
   renderFireTable(sim);
