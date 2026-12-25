@@ -716,6 +716,7 @@ tr:nth-child(even) td { background: #192433; }
   <div class="field-grid" id="fg-props"></div>
 
   <div class="form-section-hdr">💰 Income & Rates</div>
+  <p style="font-size:.7rem;color:var(--txt3);margin:-6px 0 10px">Enter Gross Salary only — after-tax income and super contributions are both calculated automatically from it.</p>
   <div class="field-grid" id="fg-income"></div>
 
   <div class="form-section-hdr">🔥 FIRE Planning</div>
@@ -1106,9 +1107,7 @@ const DEFAULT_LABELS = {
   rentAcaciaHouse:  'Acacia House — Monthly Rent ($)',
   rentBenNevis:     'Ben Nevis — Monthly Rent ($)',
   rentWarillaUnit:  'Warilla Unit — Monthly Rent ($)',
-  salaryAfterTax:   'Salary After Tax (annual $) — legacy, superseded by per-person salary below',
-  johnSalaryAfterTax: "John — Salary After Tax (annual $)",
-  rheaSalaryAfterTax: "Rhea — Salary After Tax (annual $)",
+  salaryAfterTax:   'Salary After Tax (annual $) — legacy, historical only; superseded by Gross Salary below',
   johnGrossSalary: "John — Gross Salary (annual $, pre-tax)",
   rheaGrossSalary: "Rhea — Gross Salary (annual $, pre-tax)",
   johnSuperContribPct: "John — Super Contribution Rate (% of gross salary)",
@@ -1155,7 +1154,15 @@ const BUILTIN_FORMULAS = [
   { key:'repayHL',          label:'Monthly HL Interest',        expr:'-(homeLoan * (hlInterestRate / 100 / 12))', builtIn:true },
   { key:'totalMonthlyRepay',label:'Total Monthly Interest',     expr:'repayInv + repayHL', builtIn:true },
   { key:'rentNet',          label:'Rent Net (after 20% exp)',   expr:'rent * 0.8 * 52', builtIn:true },
-  { key:'netCashFlow',      label:'Net Cash Flow (annual)',     expr:'(rentNet + salaryAfterTax) + (repayInv + repayHL) * 12', builtIn:true },
+  // Estimated combined take-home pay, from Gross Salary via the real AU
+  // tax brackets (auIncomeTax, defined later in this script but hoisted
+  // — function declarations are visible everywhere in their scope) — each
+  // person's own gross salary only, no investment income mixed in, kept
+  // deliberately simple for this historical cash-flow KPI. Falls back to
+  // the legacy combined salaryAfterTax field for old rows entered before
+  // Gross Salary existed, so past months keep reading correctly.
+  { key:'salaryAfterTaxEst', label:'Salary After Tax (estimated)', expr:'(johnGrossSalary>0||rheaGrossSalary>0) ? ((johnGrossSalary>0?johnGrossSalary-auIncomeTax(johnGrossSalary):0)+(rheaGrossSalary>0?rheaGrossSalary-auIncomeTax(rheaGrossSalary):0)) : (salaryAfterTax||0)', builtIn:true },
+  { key:'netCashFlow',      label:'Net Cash Flow (annual)',     expr:'(rentNet + salaryAfterTaxEst) + (repayInv + repayHL) * 12', builtIn:true },
   { key:'equityHome',       label:'Equity (ex Ben Nevis)',      expr:'netWorth - benNevis', builtIn:true },
   { key:'equityHomeSuper',  label:'Equity (ex BN & Super)',     expr:'equityHome - totalSuper', builtIn:true },
   { key:'yearlyIncome',     label:'Yearly Income Estimate',     expr:'rent * 52 * 0.8 + ausUnity * 0.04 + collManagedFund * 0.03 + repayInv * 12', builtIn:true },
@@ -1179,12 +1186,18 @@ const ALL_INPUT_VARS = [
   'leOffsetShares','bnInvOffset','bnHomeLoanOffset',
   'collManagedFund','collJohnSuper','collRheaSuper','ausSuper','art','ausUnity',
   'miscShares','acaciaHouse','benNevis','warillaUnit','acaciaHousePurchasePrice','warillaUnitPurchasePrice',
-  'invInterestRate','hlInterestRate','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','salaryAfterTax','johnSalaryAfterTax','rheaSalaryAfterTax','johnGrossSalary','rheaGrossSalary',
+  'invInterestRate','hlInterestRate','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','salaryAfterTax','johnGrossSalary','rheaGrossSalary',
   'monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContribPct','rheaSuperContribPct','cgtRate','costBasePct','otherTaxableIncome','otherTaxDeductions','johnAge','johnRetireAge','rheaAge','rheaRetireAge'
 ];
 
 function evalFormulas(inputRow) {
   const ctx = {...inputRow};
+  // Default every known input field to 0 if this row doesn't have it at
+  // all (e.g. an old month entered before a field like Gross Salary
+  // existed) — otherwise a formula referencing it throws a ReferenceError
+  // (missing function param, not just a falsy value) and never resolves,
+  // silently blanking that formula for every historical row.
+  ALL_INPUT_VARS.forEach(k => { if (ctx[k] == null) ctx[k] = 0; });
   const formulas = getAllFormulas();
   for (let pass = 0; pass < 6; pass++) {
     formulas.forEach(f => {
@@ -1663,16 +1676,10 @@ function getFireLeverRow() {
     otherTaxDeductions: fireLevers.otherTaxDeductions,
     costBasePct: fireLevers.costBasePct,
     retireSpendPct: fireLevers.retireSpendPct,
-    salaryAfterTax: last.salaryAfterTax || 0,
-    // Per-person salary, so retirement income correctly zeroes out only
-    // the partner who's actually retired (see simulateFireProjection).
-    // Defaults to a 50/50 split of the legacy combined field until each
-    // person's figure is saved individually.
-    johnSalaryAfterTax: last.johnSalaryAfterTax != null ? last.johnSalaryAfterTax : (last.salaryAfterTax||0)/2,
-    rheaSalaryAfterTax: last.rheaSalaryAfterTax != null ? last.rheaSalaryAfterTax : (last.salaryAfterTax||0)/2,
-    // Gross (pre-tax) salary, read straight from the Add page like the
-    // after-tax figures above — super contributions are calculated from
-    // this, not from the after-tax salary.
+    // Gross (pre-tax) salary, read straight from the Add page — the only
+    // salary input the FIRE sim needs. After-tax income (and super
+    // contributions) are both derived from this via the real tax engine
+    // in simulateFireProjection.
     johnGrossSalary: last.johnGrossSalary || 0,
     rheaGrossSalary: last.rheaGrossSalary || 0,
     johnSuperContribPct: fireLevers.johnSuperContribPct,
@@ -2702,8 +2709,6 @@ function getMetricGroups() {
       label: '💰 Income & Cash Flow',
       items: [
         { key:'salaryAfterTax',  label: L('salaryAfterTax') },
-        { key:'johnSalaryAfterTax', label: L('johnSalaryAfterTax') },
-        { key:'rheaSalaryAfterTax', label: L('rheaSalaryAfterTax') },
         { key:'johnGrossSalary', label: L('johnGrossSalary') },
         { key:'rheaGrossSalary', label: L('rheaGrossSalary') },
         { key:'rent',            label: L('rent')           },
@@ -2842,7 +2847,7 @@ function renderCustom() {
 // ══════════════════════════════════════════════════════════════════
 //  DATA TABLE
 // ══════════════════════════════════════════════════════════════════
-const INPUT_KEYS  = ['date','bnHomeLoan','acaciaInvLoan','bnInvLoan','leShares','leHomeLoan','leOffsetShares','bnInvOffset','bnHomeLoanOffset','collManagedFund','collJohnSuper','collRheaSuper','ausSuper','art','ausUnity','miscShares','acaciaHouse','benNevis','warillaUnit','acaciaHousePurchasePrice','warillaUnitPurchasePrice','invInterestRate','hlInterestRate','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','salaryAfterTax','johnSalaryAfterTax','rheaSalaryAfterTax','johnGrossSalary','rheaGrossSalary','monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContribPct','rheaSuperContribPct','cgtRate','costBasePct','otherTaxableIncome','otherTaxDeductions','johnAge','johnRetireAge','rheaAge','rheaRetireAge'];
+const INPUT_KEYS  = ['date','bnHomeLoan','acaciaInvLoan','bnInvLoan','leShares','leHomeLoan','leOffsetShares','bnInvOffset','bnHomeLoanOffset','collManagedFund','collJohnSuper','collRheaSuper','ausSuper','art','ausUnity','miscShares','acaciaHouse','benNevis','warillaUnit','acaciaHousePurchasePrice','warillaUnitPurchasePrice','invInterestRate','hlInterestRate','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','salaryAfterTax','johnGrossSalary','rheaGrossSalary','monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContribPct','rheaSuperContribPct','cgtRate','costBasePct','otherTaxableIncome','otherTaxDeductions','johnAge','johnRetireAge','rheaAge','rheaRetireAge'];
 function getCalcKeys()   { return getAllFormulas().map(f => f.key); }
 function getCalcLabels() { const o={}; getAllFormulas().forEach(f => o[f.key]=f.label); return o; }
 
@@ -2871,7 +2876,7 @@ const OFFSET_FIELDS  = ['leOffsetShares','bnInvOffset','bnHomeLoanOffset'];
 const SHARE_FIELDS   = ['collManagedFund','ausUnity','miscShares'];
 const SUPER_FIELDS   = ['collJohnSuper','collRheaSuper','ausSuper','art'];
 const PROP_FIELDS    = ['acaciaHouse','benNevis','warillaUnit','acaciaHousePurchasePrice','warillaUnitPurchasePrice'];
-const INCOME_FIELDS  = ['salaryAfterTax','johnSalaryAfterTax','rheaSalaryAfterTax','johnGrossSalary','rheaGrossSalary','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','invInterestRate','hlInterestRate'];
+const INCOME_FIELDS  = ['johnGrossSalary','rheaGrossSalary','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','invInterestRate','hlInterestRate'];
 const FIRE_FIELDS    = ['monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContribPct','rheaSuperContribPct','cgtRate','costBasePct','otherTaxableIncome','otherTaxDeductions','johnAge','johnRetireAge','rheaAge','rheaRetireAge'];
 
 
@@ -3174,13 +3179,17 @@ function saveEntry() {
   const enriched = { ...row, ...calc(row) };
   if (editingDate) {
     const idx = RAW.findIndex(r=>r.date===editingDate);
-    if (idx >= 0) RAW[idx] = row;
+    // Merge onto the existing row rather than replacing it outright, so a
+    // field that's no longer on the Add form (e.g. the legacy salaryAfterTax,
+    // kept only for historical display) isn't silently wiped out just
+    // because this month's entry was edited for something unrelated.
+    if (idx >= 0) RAW[idx] = { ...RAW[idx], ...row };
     editingDate = null;
     document.getElementById('del-btn').style.display = 'none';
     document.getElementById('edit-banner').style.display = 'none';
   } else {
     const exists = RAW.findIndex(r=>r.date===row.date);
-    if (exists >= 0) { if (!confirm('Entry for this date exists. Overwrite?')) return; RAW[exists]=row; }
+    if (exists >= 0) { if (!confirm('Entry for this date exists. Overwrite?')) return; RAW[exists] = { ...RAW[exists], ...row }; }
     else RAW.push(row);
     RAW.sort((a,b)=>a.date.localeCompare(b.date));
   }
