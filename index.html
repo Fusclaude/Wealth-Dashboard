@@ -955,14 +955,14 @@ tr:nth-child(even) td { background: #192433; }
         <span>Assumed Cost Base (% of sale value)</span><span id="lv-costBasePct-val" style="color:var(--blue);font-weight:600"></span>
       </div>
       <input type="range" id="lv-costBasePct" min="0" max="100" step="5" oninput="updateLever('costBasePct',this.value)" style="width:100%">
-      <p style="font-size:.65rem;color:var(--txt3);margin-top:3px">Used for both the CGT rate above: the rest of the sale value is treated as taxable gain.</p>
+      <p style="font-size:.65rem;color:var(--txt3);margin-top:3px">Used for share sales (no purchase price tracked per holding), and as a fallback for any property sale where you haven't set a Purchase Price on the Add page — the rest of the sale value is treated as taxable gain.</p>
     </div>
   </div>
 
   <div class="card">
     <div class="card-title">📅 Scheduled Asset Sales</div>
     <p style="font-size:.7rem;color:var(--txt3);margin-bottom:10px">
-      Schedule a future sale of a tracked property or share holding. CGT (Capital Gains Tax Rate / Assumed Cost Base levers) is deducted first, then proceeds pay off its linked loan (if any), with the remainder added to your liquid savings in the projection below. Selling a property also zeroes its rent income from that year on.
+      Schedule a future sale of a tracked property or share holding. CGT is deducted first — for a property with its Purchase Price set (Add page), the gain is sale value minus that actual figure; otherwise (and always for shares) the Capital Gains Tax Rate / Assumed Cost Base levers approximate it. Proceeds then pay off its linked loan (if any), with the remainder added to your liquid savings in the projection below. Selling a property also zeroes its rent income from that year on.
     </p>
     <div id="fire-sales-list" style="margin-bottom:10px"></div>
     <div class="date-strip" style="margin-bottom:0">
@@ -1092,6 +1092,8 @@ const DEFAULT_LABELS = {
   acaciaHouse:      'Acacia House',
   benNevis:         'Ben Nevis',
   warillaUnit:      'Warilla Unit',
+  acaciaHousePurchasePrice: 'Acacia House — Purchase Price ($)',
+  warillaUnitPurchasePrice: 'Warilla Unit — Purchase Price ($)',
   invInterestRate:  'Investment Loan Interest Rate (%)',
   hlInterestRate:   'Home Loan Interest Rate (%)',
   rent:             'Monthly Rent ($) — legacy, superseded by per-property rent below',
@@ -1169,7 +1171,7 @@ const ALL_INPUT_VARS = [
   'bnHomeLoan','acaciaInvLoan','bnInvLoan','leShares','leHomeLoan',
   'leOffsetShares','bnInvOffset','bnHomeLoanOffset',
   'collManagedFund','collJohnSuper','collRheaSuper','ausSuper','art','ausUnity',
-  'miscShares','acaciaHouse','benNevis','warillaUnit',
+  'miscShares','acaciaHouse','benNevis','warillaUnit','acaciaHousePurchasePrice','warillaUnitPurchasePrice',
   'invInterestRate','hlInterestRate','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','salaryAfterTax','johnSalaryAfterTax','rheaSalaryAfterTax','johnGrossSalary','rheaGrossSalary',
   'monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContribPct','rheaSuperContribPct','cgtRate','costBasePct','investIncomeTaxRate','johnAge','johnRetireAge','rheaAge','rheaRetireAge'
 ];
@@ -1341,7 +1343,11 @@ function renderSummary() {
   const nwPct = prev.netWorth ? (nwDelta/Math.abs(prev.netWorth))*100 : 0;
   parts.push(`Net worth ${nwDelta>=0?'rose':'fell'} ${fmt(Math.abs(nwDelta))} (${nwDelta>=0?'+':'-'}${Math.abs(nwPct).toFixed(1)}%) to ${fmt(cur.netWorth)} vs ${shortDate(prev.date)}.`);
 
-  const moverKeys = [...LOAN_FIELDS, ...OFFSET_FIELDS, ...SHARE_FIELDS, ...SUPER_FIELDS, ...PROP_FIELDS];
+  // Purchase prices are a fixed one-time cost basis, not a balance that
+  // moves month to month — excluded here so setting one for the first
+  // time doesn't get mistaken for "biggest mover".
+  const moverKeys = [...LOAN_FIELDS, ...OFFSET_FIELDS, ...SHARE_FIELDS, ...SUPER_FIELDS,
+    ...PROP_FIELDS.filter(k => !k.endsWith('PurchasePrice'))];
   let top = null;
   moverKeys.forEach(k => {
     const d = (cur[k]||0) - (prev[k]||0);
@@ -1495,10 +1501,12 @@ let FIRE_OVERRIDES = {};
 // regardless of gain. Ben Nevis is the home-loan property (bnHomeLoan),
 // i.e. the owner-occupied home, so it's flagged exempt; the other two are
 // investment properties and remain subject to CGT on sale.
+// purchasePriceKey: the actual $ cost base for CGT, entered on the Add
+// page — not needed for Ben Nevis since its sale is exempt regardless.
 const PROPERTY_ASSETS = [
-  { key:'acaciaHouse', loanKey:'acaciaInvLoan', rentKey:'rentAcaciaHouse' },
+  { key:'acaciaHouse', loanKey:'acaciaInvLoan', rentKey:'rentAcaciaHouse', purchasePriceKey:'acaciaHousePurchasePrice' },
   { key:'benNevis',    loanKey:'bnHomeLoan',    rentKey:'rentBenNevis', isMainResidence:true },
-  { key:'warillaUnit', loanKey:null,            rentKey:'rentWarillaUnit' },
+  { key:'warillaUnit', loanKey:null,            rentKey:'rentWarillaUnit', purchasePriceKey:'warillaUnitPurchasePrice' },
 ];
 const SHARE_ASSETS = [
   { key:'collManagedFund' }, { key:'ausUnity' }, { key:'miscShares' },
@@ -1668,7 +1676,7 @@ function getFireLeverRow() {
 }
 
 function buildAssetPools(lastRow, termYears) {
-  const properties = PROPERTY_ASSETS.map(p => ({ key:p.key, loanKey:p.loanKey, isMainResidence:!!p.isMainResidence, value: lastRow[p.key]||0, sold:false }));
+  const properties = PROPERTY_ASSETS.map(p => ({ key:p.key, loanKey:p.loanKey, isMainResidence:!!p.isMainResidence, value: lastRow[p.key]||0, purchasePrice: (p.purchasePriceKey && lastRow[p.purchasePriceKey]) || 0, sold:false }));
   const shares = SHARE_ASSETS.map(s => ({ key:s.key, value: lastRow[s.key]||0, sold:false }));
 
   const offsets = {};
@@ -1703,11 +1711,21 @@ function buildAssetPools(lastRow, termYears) {
 const SUPER_ACCESS_AGE = 60;
 
 // Simplified AU CGT: gain = saleValue * (1 - costBasePct/100), taxed flat
-// at cgtRate. (Real CGT depends on actual purchase price/date and marginal
-// tax brackets with a 50% discount for assets held >12mo — this blends
-// that into two single levers rather than tracking per-asset cost bases.)
+// at cgtRate. Used for shares (no per-holding purchase price tracked) and
+// as a fallback for any property without a Purchase Price entered. (Real
+// CGT also applies a 50% discount for assets held >12mo and taxes the
+// gain at marginal rates rather than one flat cgtRate lever — both still
+// blended into cgtRate here.)
 function capitalGainsTax(saleValue, costBasePct, cgtRate) {
   const gain = Math.max(0, saleValue * (1 - (costBasePct||0)/100));
+  return gain * ((cgtRate||0)/100);
+}
+
+// Same flat-rate simplification as above, but from an actual $ cost base
+// (a property's real Purchase Price) rather than an assumed % of the sale
+// value — gain = saleValue − costBase.
+function capitalGainsTaxFromCostBase(saleValue, costBase, cgtRate) {
+  const gain = Math.max(0, saleValue - costBase);
   return gain * ((cgtRate||0)/100);
 }
 
@@ -1826,9 +1844,13 @@ function drainOffsets(pools, amount, orderKeys) {
 // its sale year net of CGT, paying off its linked loan first; selling a
 // property also permanently zeroes that property's rent income from then
 // on. Selling a flagged main residence (isMainResidence on PROPERTY_ASSETS)
-// is CGT-exempt regardless of gain, per AU tax law. FIRE_OVERRIDES lets a
-// given calendar year's expense run-rate be overridden and/or a one-off
-// amount (positive or negative) added, for "what if this year is
+// is CGT-exempt regardless of gain, per AU tax law. A property sale's CGT
+// is computed from its real Purchase Price (Add page) when one's been
+// entered, falling back to the Assumed Cost Base % lever otherwise; share
+// sales always use that % lever, since no per-holding purchase price is
+// tracked. FIRE_OVERRIDES lets a given calendar year's expense run-rate
+// be overridden and/or a one-off amount (positive or negative) added, for
+// "what if this year is
 // different" exploration in the table below.
 function simulateFireProjection(row, lastRow, maxYears) {
   maxYears = maxYears || 60;
@@ -1883,8 +1905,13 @@ function simulateFireProjection(row, lastRow, maxYears) {
       if (sale.assetType === 'property') {
         const p = pools.properties.find(x => x.key === sale.assetKey);
         if (p && !p.sold) {
-          // Main residence sale is CGT-exempt in Australia regardless of gain.
-          const tax = p.isMainResidence ? 0 : capitalGainsTax(p.value, costBasePct, cgtRate);
+          // Main residence sale is CGT-exempt in Australia regardless of
+          // gain. Otherwise use the real $ cost base (Purchase Price) when
+          // it's been entered; fall back to the Assumed Cost Base % lever
+          // only if it hasn't.
+          const tax = p.isMainResidence ? 0
+            : p.purchasePrice > 0 ? capitalGainsTaxFromCostBase(p.value, p.purchasePrice, cgtRate)
+            : capitalGainsTax(p.value, costBasePct, cgtRate);
           cgtPaid += tax;
           let proceeds = p.value - tax;
           const loan = p.loanKey ? pools.loans[p.loanKey] : null;
@@ -2506,6 +2533,8 @@ function getMetricGroups() {
         { key:'acaciaHouse',   label: L('acaciaHouse')  },
         { key:'benNevis',      label: L('benNevis')     },
         { key:'warillaUnit',   label: L('warillaUnit')  },
+        { key:'acaciaHousePurchasePrice', label: L('acaciaHousePurchasePrice') },
+        { key:'warillaUnitPurchasePrice', label: L('warillaUnitPurchasePrice') },
       ]
     },
     {
@@ -2687,7 +2716,7 @@ function renderCustom() {
 // ══════════════════════════════════════════════════════════════════
 //  DATA TABLE
 // ══════════════════════════════════════════════════════════════════
-const INPUT_KEYS  = ['date','bnHomeLoan','acaciaInvLoan','bnInvLoan','leShares','leHomeLoan','leOffsetShares','bnInvOffset','bnHomeLoanOffset','collManagedFund','collJohnSuper','collRheaSuper','ausSuper','art','ausUnity','miscShares','acaciaHouse','benNevis','warillaUnit','invInterestRate','hlInterestRate','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','salaryAfterTax','johnSalaryAfterTax','rheaSalaryAfterTax','johnGrossSalary','rheaGrossSalary','monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContribPct','rheaSuperContribPct','cgtRate','costBasePct','investIncomeTaxRate','johnAge','johnRetireAge','rheaAge','rheaRetireAge'];
+const INPUT_KEYS  = ['date','bnHomeLoan','acaciaInvLoan','bnInvLoan','leShares','leHomeLoan','leOffsetShares','bnInvOffset','bnHomeLoanOffset','collManagedFund','collJohnSuper','collRheaSuper','ausSuper','art','ausUnity','miscShares','acaciaHouse','benNevis','warillaUnit','acaciaHousePurchasePrice','warillaUnitPurchasePrice','invInterestRate','hlInterestRate','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','salaryAfterTax','johnSalaryAfterTax','rheaSalaryAfterTax','johnGrossSalary','rheaGrossSalary','monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContribPct','rheaSuperContribPct','cgtRate','costBasePct','investIncomeTaxRate','johnAge','johnRetireAge','rheaAge','rheaRetireAge'];
 function getCalcKeys()   { return getAllFormulas().map(f => f.key); }
 function getCalcLabels() { const o={}; getAllFormulas().forEach(f => o[f.key]=f.label); return o; }
 
@@ -2715,7 +2744,7 @@ const LOAN_FIELDS    = ['bnHomeLoan','acaciaInvLoan','bnInvLoan','leShares','leH
 const OFFSET_FIELDS  = ['leOffsetShares','bnInvOffset','bnHomeLoanOffset'];
 const SHARE_FIELDS   = ['collManagedFund','ausUnity','miscShares'];
 const SUPER_FIELDS   = ['collJohnSuper','collRheaSuper','ausSuper','art'];
-const PROP_FIELDS    = ['acaciaHouse','benNevis','warillaUnit'];
+const PROP_FIELDS    = ['acaciaHouse','benNevis','warillaUnit','acaciaHousePurchasePrice','warillaUnitPurchasePrice'];
 const INCOME_FIELDS  = ['salaryAfterTax','johnSalaryAfterTax','rheaSalaryAfterTax','johnGrossSalary','rheaGrossSalary','rent','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','invInterestRate','hlInterestRate'];
 const FIRE_FIELDS    = ['monthlyExpenses','monthlySavings','swr','expectedReturn','inflationRate','propertyGrowth','loanTermYears','shareGrowthRate','shareDividendYield','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContribPct','rheaSuperContribPct','cgtRate','costBasePct','investIncomeTaxRate','johnAge','johnRetireAge','rheaAge','rheaRetireAge'];
 
