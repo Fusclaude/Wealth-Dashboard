@@ -1015,8 +1015,15 @@ tr:nth-child(even) td { background: #192433; }
 
   <div class="card">
     <div class="card-title">Asset &amp; Loan Breakdown</div>
-    <p style="font-size:.7rem;color:var(--txt3);margin-bottom:10px">Each component of Net Worth, including Super shown separately (it's locked until 60 — see above), so you can check which piece is driving the projection against the table below.</p>
-    <div class="chart-box" style="height:200px"><canvas id="ch-fire-breakdown"></canvas></div>
+    <p style="font-size:.7rem;color:var(--txt3);margin-bottom:10px">Each component of Net Worth, including Super shown separately (it's locked until 60 — see above), so you can check which piece is driving the projection against the table below. Split one-per-series (rather than one combined chart) so each can show its own Monte Carlo range when Return/Inflation Volatility are set — a darker 10th-90th percentile band tapering out to a lighter 1st-99th percentile band around the projected line.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div><div style="font-size:.68rem;color:var(--txt2);margin-bottom:4px;text-align:center">Property</div><div class="chart-box" style="height:150px"><canvas id="ch-fire-bd-property"></canvas></div></div>
+      <div><div style="font-size:.68rem;color:var(--txt2);margin-bottom:4px;text-align:center">Shares</div><div class="chart-box" style="height:150px"><canvas id="ch-fire-bd-shares"></canvas></div></div>
+      <div><div style="font-size:.68rem;color:var(--txt2);margin-bottom:4px;text-align:center">Super</div><div class="chart-box" style="height:150px"><canvas id="ch-fire-bd-superBalance"></canvas></div></div>
+      <div><div style="font-size:.68rem;color:var(--txt2);margin-bottom:4px;text-align:center">Offsets</div><div class="chart-box" style="height:150px"><canvas id="ch-fire-bd-offsets"></canvas></div></div>
+      <div><div style="font-size:.68rem;color:var(--txt2);margin-bottom:4px;text-align:center">Liquid Savings</div><div class="chart-box" style="height:150px"><canvas id="ch-fire-bd-liquid"></canvas></div></div>
+      <div><div style="font-size:.68rem;color:var(--txt2);margin-bottom:4px;text-align:center">Loans</div><div class="chart-box" style="height:150px"><canvas id="ch-fire-bd-loans"></canvas></div></div>
+    </div>
   </div>
 
   <div class="card">
@@ -2256,32 +2263,66 @@ function percentile(sortedArr, p) {
   return sortedArr[lo] + (sortedArr[hi] - sortedArr[lo]) * (idx - lo);
 }
 
+// Row fields tracked per-year through the Monte Carlo — the same pieces
+// shown on the Net Worth chart and the Asset & Loan Breakdown mini-charts.
+const MC_SERIES_KEYS = ['netWorth', 'property', 'shares', 'superBalance', 'offsets', 'liquid', 'loans'];
+
 // Runs the FIRE simulation MC_RUNS times with randomized annual returns/
-// inflation (see mcVol in simulateFireProjection above) and aggregates
-// the resulting spread of outcomes into 10th/50th/90th percentile Net
-// Worth per year, plus the fraction of runs that never ran out of money.
-// Returns null (nothing to show beyond the single deterministic line) if
-// both volatility levers are 0.
+// inflation (see mcVol in simulateFireProjection above) and aggregates the
+// resulting spread of outcomes, per MC_SERIES_KEYS field, into a 5-point
+// percentile fan (1st/10th/50th/90th/99th) per year, plus the fraction of
+// runs that never ran out of money. Returns null (nothing to show beyond
+// the single deterministic line) if both volatility levers are 0.
 function runMonteCarlo(row, lastRow, maxYears) {
   const returnVol = row.returnVolatility || 0, inflationVol = row.inflationVolatility || 0;
   if (returnVol <= 0 && inflationVol <= 0) return null;
   const mcVol = { returnVol, inflationVol };
-  const byYear = [];
+  const byYear = {};
+  MC_SERIES_KEYS.forEach(k => { byYear[k] = []; });
   let survived = 0;
   for (let run = 0; run < MC_RUNS; run++) {
     const sim = simulateFireProjection(row, lastRow, maxYears, mcVol);
     if (sim.fundsOutAge == null) survived++;
-    sim.rows.forEach((r, i) => { (byYear[i] = byYear[i] || []).push(r.netWorth); });
+    sim.rows.forEach((r, i) => {
+      MC_SERIES_KEYS.forEach(k => { (byYear[k][i] = byYear[k][i] || []).push(r[k]); });
+    });
   }
-  const p10 = [], p50 = [], p90 = [];
-  byYear.forEach(vals => {
-    vals.sort((a, b) => a - b);
-    p10.push(percentile(vals, 10));
-    p50.push(percentile(vals, 50));
-    p90.push(percentile(vals, 90));
+  const bands = {};
+  MC_SERIES_KEYS.forEach(k => {
+    const p1 = [], p10 = [], p50 = [], p90 = [], p99 = [];
+    byYear[k].forEach(vals => {
+      vals.sort((a, b) => a - b);
+      p1.push(percentile(vals, 1));
+      p10.push(percentile(vals, 10));
+      p50.push(percentile(vals, 50));
+      p90.push(percentile(vals, 90));
+      p99.push(percentile(vals, 99));
+    });
+    bands[k] = { p1, p10, p50, p90, p99 };
   });
-  return { p10, p50, p90, successRate: survived / MC_RUNS, runs: MC_RUNS };
+  return { bands, successRate: survived / MC_RUNS, runs: MC_RUNS };
 }
+
+// Builds a Chart.js dataset array for one series: a tapering Monte Carlo
+// fan (1st-99th percentile as a light outer band, 10th-90th as a darker
+// inner band) behind the bold deterministic/median line on top. band is
+// {p1,p10,p50,p90,p99} or null (falls back to a plain single line).
+function buildFanDatasets(band, detData, color, label) {
+  const datasets = [];
+  if (band) {
+    const outer = color + '12', inner = color + '30';
+    datasets.push({ label:'__p99boundary', data: band.p99, borderColor:'transparent', backgroundColor:'transparent', fill:false, tension:.3, pointRadius:0, borderWidth:0 });
+    datasets.push({ label:'1st-99th Percentile', data: band.p90, borderColor:'transparent', backgroundColor:outer, fill:'-1', tension:.3, pointRadius:0, borderWidth:0 });
+    datasets.push({ label:'10th-90th Percentile', data: band.p10, borderColor:'transparent', backgroundColor:inner, fill:'-1', tension:.3, pointRadius:0, borderWidth:0 });
+    datasets.push({ label:'__p1boundary', data: band.p1, borderColor:'transparent', backgroundColor:outer, fill:'-1', tension:.3, pointRadius:0, borderWidth:0 });
+  }
+  datasets.push({ label, data: detData, borderColor: color, backgroundColor: color+'22', fill: band ? false : true, tension:.3, pointRadius:0, borderWidth:2.5 });
+  return datasets;
+}
+// Hides the invisible fill-boundary datasets buildFanDatasets adds from
+// the legend — they exist only so the bands above/below them have
+// something to fill to, not as series anyone needs to read.
+function fanLegendFilter(item) { return item.text !== '__p99boundary' && item.text !== '__p1boundary'; }
 
 
 function updateLever(key, val) {
@@ -2326,7 +2367,7 @@ function renderFireProjection() {
     if (banner) banner.style.display = 'none';
     if (statsEl) statsEl.innerHTML = '';
     destroyChart('ch-fire-proj');
-    destroyChart('ch-fire-breakdown');
+    FIRE_BREAKDOWN_SERIES.forEach(([,key]) => destroyChart('ch-fire-bd-'+key));
     destroyChart('ch-fire-cashflow');
     const tbl = document.getElementById('fire-table-wrap');
     if (tbl) tbl.innerHTML = '<p style="font-size:.72rem;color:var(--txt3)">Set Monthly Expenses above to see the year-by-year table.</p>';
@@ -2372,30 +2413,9 @@ function renderFireProjection() {
 
   const labels = sim.rows.map(r => 'Age '+r.age);
   destroyChart('ch-fire-proj');
-  const datasets = [];
-  if (mc) {
-    // Drawn first (so the bold median line below sits on top): the p90
-    // line is an invisible boundary, and p10 fills up to it, shading the
-    // 10th-90th percentile spread of simulated outcomes behind the main
-    // projection.
-    datasets.push({
-      label:'90th Percentile', data: mc.p90,
-      borderColor:'transparent', backgroundColor:'transparent', fill:false, tension:.3, pointRadius:0, borderWidth:0
-    });
-    datasets.push({
-      label:'Monte Carlo Range (10th-90th percentile)', data: mc.p10,
-      borderColor:'transparent', backgroundColor:'#5eead422', fill:'-1', tension:.3, pointRadius:0, borderWidth:0
-    });
-  }
-  datasets.push({
-    label:'Projected Net Worth', data: sim.rows.map(r=>r.netWorth),
-    borderColor:'#5eead4', backgroundColor:'#5eead422', fill: mc ? false : true, tension:.3, pointRadius:0, borderWidth:2.5
-  });
+  const datasets = buildFanDatasets(mc ? mc.bands.netWorth : null, sim.rows.map(r=>r.netWorth), '#5eead4', 'Projected Net Worth');
   const fireProjOpts = baseOpts();
-  // Hide the invisible p90 boundary dataset from the legend — it exists
-  // only so the p10 dataset has something to fill up to; it's not a
-  // series anyone needs to read.
-  fireProjOpts.plugins.legend.labels.filter = item => item.text !== '90th Percentile';
+  fireProjOpts.plugins.legend.labels.filter = fanLegendFilter;
   CHARTS['ch-fire-proj'] = new Chart(document.getElementById('ch-fire-proj'), {
     type:'line',
     data:{ labels, datasets },
@@ -2403,27 +2423,35 @@ function renderFireProjection() {
   });
 
   renderFireTable(sim);
-  renderFireBreakdownChart(sim);
+  renderFireBreakdownChart(sim, mc);
   renderFireCashflowChart(sim);
 }
 
-function renderFireBreakdownChart(sim) {
+// Series shown as small per-asset Monte Carlo charts in the Asset & Loan
+// Breakdown card — same fields/colors the old single combined chart used,
+// split one-per-series so each can show its own tapering percentile fan
+// without 6 overlapping bands becoming unreadable on one chart.
+const FIRE_BREAKDOWN_SERIES = [
+  ['Property',      'property',     '#4a90d9'],
+  ['Shares',        'shares',       '#f39c12'],
+  ['Super',         'superBalance', '#9c27b0'],
+  ['Offsets',       'offsets',      '#1abc9c'],
+  ['Liquid Savings','liquid',       '#27ae60'],
+  ['Loans',         'loans',        '#e74c3c'],
+];
+
+function renderFireBreakdownChart(sim, mc) {
   const labels = sim.rows.map(r => 'Age '+r.age);
-  const series = [
-    ['Property',       sim.rows.map(r=>r.property), '#4a90d9'],
-    ['Shares',          sim.rows.map(r=>r.shares),    '#f39c12'],
-    ['Super',           sim.rows.map(r=>r.superBalance), '#9c27b0'],
-    ['Offsets',         sim.rows.map(r=>r.offsets),   '#1abc9c'],
-    ['Liquid Savings',  sim.rows.map(r=>r.liquid),    '#27ae60'],
-    ['Loans',           sim.rows.map(r=>r.loans),     '#e74c3c'],
-  ];
-  destroyChart('ch-fire-breakdown');
-  CHARTS['ch-fire-breakdown'] = new Chart(document.getElementById('ch-fire-breakdown'), {
-    type:'line',
-    data:{ labels, datasets: series.map(([label,data,c]) => ({
-      label, data, borderColor:c, backgroundColor:c+'22', fill:false, tension:.3, pointRadius:0, borderWidth:2
-    })) },
-    options: baseOpts()
+  FIRE_BREAKDOWN_SERIES.forEach(([label, key, color]) => {
+    const chartId = 'ch-fire-bd-' + key;
+    destroyChart(chartId);
+    const el = document.getElementById(chartId);
+    if (!el) return;
+    const band = mc ? mc.bands[key] : null;
+    const datasets = buildFanDatasets(band, sim.rows.map(r=>r[key]), color, label);
+    const opts = baseOpts();
+    opts.plugins.legend.display = false;
+    CHARTS[chartId] = new Chart(el, { type:'line', data:{ labels, datasets }, options: opts });
   });
 }
 
