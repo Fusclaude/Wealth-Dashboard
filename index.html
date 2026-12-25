@@ -825,6 +825,18 @@ tr:nth-child(even) td { background: #192433; }
 
     <div style="margin-bottom:14px">
       <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
+        <span>"Go-Go" Years Before Slowing Down</span><span id="lv-lateRetireYears-val" style="color:var(--blue);font-weight:600"></span>
+      </div>
+      <input type="range" id="lv-lateRetireYears" min="0" max="35" step="1" oninput="updateLever('lateRetireYears',this.value)" style="width:100%;margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
+        <span>Later Retirement Spend (% of that level)</span><span id="lv-lateRetireSpendPct-val" style="color:var(--blue);font-weight:600"></span>
+      </div>
+      <input type="range" id="lv-lateRetireSpendPct" min="40" max="100" step="5" oninput="updateLever('lateRetireSpendPct',this.value)" style="width:100%">
+      <p style="font-size:.65rem;color:var(--txt3);margin-top:3px">Models real spending typically declining through retirement ("go-go" → "slow-go" years) before healthcare costs can push it back up late in life (not modelled separately here). After this many years retired, spending steps down again to this % of the retirement level set above — e.g. Retirement Spend 90% then Later Retirement Spend 75% after 15 years means ~68% of pre-retirement spend from then on.</p>
+    </div>
+
+    <div style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--txt2);margin-bottom:4px">
         <span>Expected Annual Return (liquid savings/super)</span><span id="lv-expectedReturn-val" style="color:var(--blue);font-weight:600"></span>
       </div>
       <input type="range" id="lv-expectedReturn" min="0" max="12" step="0.5" oninput="updateLever('expectedReturn',this.value)" style="width:100%">
@@ -1497,7 +1509,7 @@ function renderFireChart() {
 //  simulation driven by on-page sliders. Pure what-if: never written
 //  back to RAW/Drive.
 // ══════════════════════════════════════════════════════════════════
-const LEVER_KEYS = ['johnAge','johnRetireAge','rheaAge','rheaRetireAge','monthlyExpenses','retireSpendPct','expectedReturn','propertyGrowth','shareGrowthRate','shareDividendYield','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContribPct','rheaSuperContribPct','inflationRate','monthlySavings','loanTermYears','cgtRate','costBasePct','otherTaxableIncome','otherTaxDeductions'];
+const LEVER_KEYS = ['johnAge','johnRetireAge','rheaAge','rheaRetireAge','monthlyExpenses','retireSpendPct','lateRetireYears','lateRetireSpendPct','expectedReturn','propertyGrowth','shareGrowthRate','shareDividendYield','rentAcaciaHouse','rentBenNevis','rentWarillaUnit','rentalIncreaseRate','rentalExpensePct','payRiseRate','johnSuperContribPct','rheaSuperContribPct','inflationRate','monthlySavings','loanTermYears','cgtRate','costBasePct','otherTaxableIncome','otherTaxDeductions'];
 let fireLevers = null;
 // Last simulated projection, kept around so the Total Income/Expenses
 // breakdown tooltips in the year-by-year table can look up a row's
@@ -1620,6 +1632,11 @@ function getFireLeverRow() {
       rheaRetireAge:   last.rheaRetireAge || Math.max((last.rheaAge||35)+1, 60),
       monthlyExpenses: last.monthlyExpenses || 0,
       retireSpendPct:  100,
+      // "Go-go" years before spending slows further — a rough model of
+      // real retirement spending declining with age, not a researched
+      // figure; tune to taste.
+      lateRetireYears: 15,
+      lateRetireSpendPct: 75,
       expectedReturn:  last.expectedReturn || 7,
       propertyGrowth:  last.propertyGrowth || 4,
       shareGrowthRate: last.shareGrowthRate || 5,
@@ -1676,6 +1693,8 @@ function getFireLeverRow() {
     otherTaxDeductions: fireLevers.otherTaxDeductions,
     costBasePct: fireLevers.costBasePct,
     retireSpendPct: fireLevers.retireSpendPct,
+    lateRetireYears: fireLevers.lateRetireYears,
+    lateRetireSpendPct: fireLevers.lateRetireSpendPct,
     // Gross (pre-tax) salary, read straight from the Add page — the only
     // salary input the FIRE sim needs. After-tax income (and super
     // contributions) are both derived from this via the real tax engine
@@ -1891,7 +1910,10 @@ function drainOffsets(pools, amount, orderKeys) {
 //
 // Expenses inflate every year at inflationRate and additionally step to
 // retireSpendPct of their then-current level once retirement triggers
-// (both partners retired, or either — per fireRetireTrigger). Scheduled
+// (both partners retired, or either — per fireRetireTrigger), then step
+// again to lateRetireSpendPct of THAT level after lateRetireYears spent
+// retired — a rough "go-go" to "slow-go" model of spending declining
+// further as you age through retirement. Scheduled
 // sales (property or share) convert that asset's value to liquid funds in
 // its sale year net of CGT, paying off its linked loan first; selling a
 // property also permanently zeroes that property's rent income from then
@@ -1936,6 +1958,11 @@ function simulateFireProjection(row, lastRow, maxYears) {
   const propertyRent = {};
   PROPERTY_ASSETS.forEach(p => { propertyRent[p.key] = (row[p.rentKey] || 0) * 12; });
   let retireStepApplied = false;
+  // Second, later step-down ("go-go" to "slow-go" years) — counts full
+  // years actually spent retired, separately from age, since it's years
+  // INTO retirement that matters here, not years of life.
+  let yearsRetired = 0;
+  let lateRetireStepApplied = false;
   const thisYear = new Date().getFullYear();
   const rows = [];
   let fundsOutAge = null;
@@ -2032,6 +2059,15 @@ function simulateFireProjection(row, lastRow, maxYears) {
     const superAccessPct = (johnSuperOk ? 0.5 : 0) + (rheaSuperOk ? 0.5 : 0);
     const superAccessible = superAccessPct > 0;
     if (retired && !retireStepApplied) { expenses *= (row.retireSpendPct || 100) / 100; retireStepApplied = true; }
+    // Further step down once lateRetireYears have been spent retired —
+    // "slow-go" spending, a % of the retirement level just reached above
+    // (not of pre-retirement expenses again), modelling real spending
+    // declining further as you age through retirement.
+    if (retired && retireStepApplied && !lateRetireStepApplied && yearsRetired >= (row.lateRetireYears || 0)) {
+      expenses *= (row.lateRetireSpendPct != null ? row.lateRetireSpendPct : 100) / 100;
+      lateRetireStepApplied = true;
+    }
+    if (retired) yearsRetired++;
 
     // Each partner's own income/contributions stop at their own retirement
     // age, independent of the household retirement trigger above. Work
@@ -2193,8 +2229,8 @@ function renderFireProjection() {
   const fmtLever = (k, v) => {
     if (k === 'monthlyExpenses' || k === 'monthlySavings' || k === 'rentAcaciaHouse' || k === 'rentBenNevis' || k === 'rentWarillaUnit' || k === 'otherTaxableIncome' || k === 'otherTaxDeductions') return fmt(v);
     if (k === 'expectedReturn' || k === 'retireSpendPct' || k === 'inflationRate' || k === 'propertyGrowth'
-      || k === 'shareGrowthRate' || k === 'shareDividendYield' || k === 'rentalIncreaseRate' || k === 'rentalExpensePct' || k === 'payRiseRate' || k === 'cgtRate' || k === 'costBasePct' || k === 'johnSuperContribPct' || k === 'rheaSuperContribPct') return v + '%';
-    if (k === 'loanTermYears') return v + ' yrs';
+      || k === 'shareGrowthRate' || k === 'shareDividendYield' || k === 'rentalIncreaseRate' || k === 'rentalExpensePct' || k === 'payRiseRate' || k === 'cgtRate' || k === 'costBasePct' || k === 'johnSuperContribPct' || k === 'rheaSuperContribPct' || k === 'lateRetireSpendPct') return v + '%';
+    if (k === 'loanTermYears' || k === 'lateRetireYears') return v + ' yrs';
     return Math.round(v);
   };
   LEVER_KEYS.forEach(k => { const d = document.getElementById('lv-'+k+'-val'); if (d) d.textContent = fmtLever(k, fireLevers[k]); });
