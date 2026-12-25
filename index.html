@@ -200,6 +200,7 @@ body {
   transition: opacity .12s, transform .12s;
 }
 .kpi-tooltip.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+.kpi-tooltip.wide { width: 320px; }
 .kpi-tooltip .kt-title { font-weight: 700; color: var(--txt); margin-bottom: 5px; }
 .kpi-tooltip .kt-expr  { font-family: monospace; font-size: .7rem; color: var(--blue); word-break: break-word; }
 .kpi-tooltip .kt-raw   { font-family: monospace; font-size: .63rem; color: var(--txt3); margin-top: 6px; word-break: break-word; }
@@ -1896,10 +1897,17 @@ function simulateFireProjection(row, lastRow, maxYears) {
 
   for (let i = 0; i < maxYears; i++) {
     const calYear = thisYear + i;
+    // Captured for the Liquid Savings breakdown tooltip — the balance
+    // before anything this year (sales, cashflow, growth) touches it.
+    const liquidStart = liquid;
     const ov = FIRE_OVERRIDES[calYear];
     if (ov && ov.expenses != null) expenses = ov.expenses;
 
     let cgtPaid = 0, sharesSoldGross = 0;
+    // Scheduled sale proceeds that land directly in liquid this year —
+    // tracked separately from ordinary cashflow for the tooltip, since
+    // they never pass through Total Income at all.
+    let scheduledSaleProceeds = 0;
 
     FIRE_SALES.filter(s => s.year === calYear).forEach(sale => {
       if (sale.assetType === 'property') {
@@ -1919,7 +1927,7 @@ function simulateFireProjection(row, lastRow, maxYears) {
             const payoff = Math.min(proceeds, loan.balance);
             loan.balance -= payoff; proceeds -= payoff;
           }
-          liquid += proceeds; p.sold = true; p.value = 0;
+          liquid += proceeds; scheduledSaleProceeds += proceeds; p.sold = true; p.value = 0;
           propertyRent[p.key] = 0; // sold: no more rent from this property
         }
       } else {
@@ -1927,7 +1935,7 @@ function simulateFireProjection(row, lastRow, maxYears) {
         if (s && !s.sold) {
           const tax = capitalGainsTax(s.value, costBasePct, cgtRate);
           cgtPaid += tax; sharesSoldGross += s.value;
-          liquid += s.value - tax; s.sold = true; s.value = 0;
+          liquid += s.value - tax; scheduledSaleProceeds += (s.value - tax); s.sold = true; s.value = 0;
         }
       }
     });
@@ -1953,8 +1961,10 @@ function simulateFireProjection(row, lastRow, maxYears) {
 
     // A loan that just hit $0 no longer needs its offset — sweep it into
     // liquid savings once (it stays 0 afterwards, so this never re-fires).
+    let offsetSweep = 0;
     Object.values(pools.loans).forEach(loan => {
       if (loan.balance <= 0.01 && loan.offsetKey && pools.offsets[loan.offsetKey] > 0) {
+        offsetSweep += pools.offsets[loan.offsetKey];
         liquid += pools.offsets[loan.offsetKey];
         pools.offsets[loan.offsetKey] = 0;
       }
@@ -1989,23 +1999,33 @@ function simulateFireProjection(row, lastRow, maxYears) {
     let netCash = workIncome + shareIncome + rentIncome - expenses - loanRepayTotal + savingsTopUp - investIncomeTax;
     if (ov && ov.oneOff) netCash += ov.oneOff;
 
+    // Where the year's surplus/shortfall actually went — tracked for the
+    // Liquid Savings breakdown tooltip, since only part of it may reach
+    // liquid (a surplus can mostly fill offsets instead; a shortfall can
+    // be absorbed by offsets/shares/super before liquid is touched).
     let superDrawn = 0;
+    let offsetsFilled = 0, liquidOverflow = 0, liquidDrawn = 0, offsetsDrawn = 0, autoSellNet = 0, unfundedShortfall = 0;
     if (netCash >= 0) {
       const overflow = fillOffsets(pools, netCash, offsetKeysByRateDesc);
       liquid += overflow;
+      offsetsFilled = netCash - overflow;
+      liquidOverflow = overflow;
     } else {
       let shortfall = -netCash;
       const fromLiquid = Math.min(shortfall, liquid);
       liquid -= fromLiquid; shortfall -= fromLiquid;
+      liquidDrawn = fromLiquid;
 
       if (shortfall > 0.01) {
         const fromOffsets = drainOffsets(pools, shortfall, offsetKeysByRateAsc);
         shortfall -= fromOffsets;
+        offsetsDrawn = fromOffsets;
       }
       if (shortfall > 0.01 && fireAutoSellShares) {
         const sale = sellSharesForNet(pools, shortfall, costBasePct, cgtRate);
         shortfall -= sale.net;
         cgtPaid += sale.tax; sharesSoldGross += sale.grossSold;
+        autoSellNet = sale.net;
       }
       if (shortfall > 0.01 && superAccessible && superBalance > 0) {
         superDrawn = Math.min(shortfall, superBalance);
@@ -2015,12 +2035,15 @@ function simulateFireProjection(row, lastRow, maxYears) {
       // Funds running out is a real insolvency event at any age, not just
       // in retirement — flag it the first time it actually happens.
       if (shortfall > 0.01 && fundsOutAge == null) fundsOutAge = johnAge;
+      unfundedShortfall = Math.max(0, shortfall);
     }
     liquid = Math.max(0, liquid);
 
     pools.properties.forEach(p => { if (!p.sold) p.value *= (1 + pg); });
     pools.shares.forEach(s => { if (!s.sold) s.value *= (1 + sg); });
+    const liquidPreGrowth = liquid;
     liquid *= (1 + r);
+    const liquidGrowth = liquid - liquidPreGrowth;
     superBalance *= (1 + r);
 
     const totalLoans = Object.values(pools.loans).reduce((a,l)=>a+l.balance,0);
@@ -2041,7 +2064,14 @@ function simulateFireProjection(row, lastRow, maxYears) {
       sharesSoldGross, cgtPaid, investIncomeTax, totalExpenses, superContrib,
       interest: interestTotal, principal: principalTotal, loanRepay: loanRepayTotal,
       property: totalProperty, shares: totalShares, offsets: totalOffsets, loans: totalLoans,
-      liquid, superBalance, superDrawn, netWorth,
+      liquid, superBalance, superDrawn, netWorth, savingsTopUp,
+      // Liquid Savings breakdown tooltip fields — trace exactly how this
+      // year's balance was reached, since Total Income − Total Expenses
+      // alone doesn't predict it (offsets can absorb most of a surplus;
+      // sale proceeds and offset sweeps bypass Total Income entirely).
+      liquidStart, scheduledSaleProceeds, offsetSweep,
+      netCash, offsetsFilled, liquidOverflow, liquidDrawn, offsetsDrawn,
+      autoSellNet, unfundedShortfall, liquidGrowth,
     });
 
     expenses *= (1 + infl);
@@ -2199,7 +2229,7 @@ function renderFireTable(sim) {
   const wrap = document.getElementById('fire-table-wrap');
   if (!wrap) return;
   const showRows = sim.rows.slice(0, 50);
-  let html = `<p style="font-size:.65rem;color:var(--txt3);margin-bottom:6px">Net Worth = Liquid Savings + Super + Property + Shares + Offsets − Loans. Super is locked until both are ${SUPER_ACCESS_AGE} (Access column). Total Income = Work + Share + Rent Income; Total Expenses = Expenses + Loan Repay + CGT Paid + Invest Tax (Shares Sold is a capital sale, not income, so it's excluded from Total Income). Tap or hover <strong>Total Income</strong>/<strong>Total Expenses</strong> for that year's line-by-line breakdown. Scroll right for the full column-by-column detail.</p>`;
+  let html = `<p style="font-size:.65rem;color:var(--txt3);margin-bottom:6px">Net Worth = Liquid Savings + Super + Property + Shares + Offsets − Loans. Super is locked until both are ${SUPER_ACCESS_AGE} (Access column). Total Income = Work + Share + Rent Income; Total Expenses = Expenses + Loan Repay + CGT Paid + Invest Tax (Shares Sold is a capital sale, not income, so it's excluded from Total Income). Tap or hover <strong>Total Income</strong>/<strong>Total Expenses</strong>/<strong>Liquid Savings</strong> for that year's line-by-line breakdown, including exactly how a surplus or shortfall gets split between offsets, liquid, shares and super. Scroll right for the full column-by-column detail.</p>`;
   html += `<table><thead><tr>
       <th>Year</th><th>Age (J/R)</th><th>Status</th><th>Super Access</th>
       <th>Total Income</th><th>Total Expenses</th>
@@ -2238,7 +2268,10 @@ function renderFireTable(sim) {
       <td style="color:var(--txt3)">${fmt(r.interest)}</td>
       <td style="color:var(--txt3)">${fmt(r.principal)}</td>
       <td>${fmt(r.loanRepay)}</td>
-      <td>${fmt(r.liquid)}</td>
+      <td class="fire-calc-cell" style="cursor:pointer"
+          onclick="toggleFireCalc(this,${r.year},'liquid')"
+          onmouseenter="showFireCalc(this,${r.year},'liquid')"
+          onmouseleave="hideFireCalc()">${fmt(r.liquid)}</td>
       <td style="color:var(--purple)">${fmt(r.superBalance)}</td>
       <td style="color:${r.superDrawn?'var(--amber)':'var(--txt3)'}">${r.superDrawn?fmt(r.superDrawn):'–'}</td>
       <td style="color:${r.superContrib?'var(--green)':'var(--txt3)'}">${r.superContrib?fmt(r.superContrib):'–'}</td>
@@ -2345,6 +2378,29 @@ function fireRowTooltipHtml(year, type) {
       <div class="kt-expr">Expenses ${fmt(r.expenses)} + Loan Repay ${fmt(r.loanRepay)} + CGT Paid ${fmt(r.cgtPaid)} + Invest Tax ${fmt(r.investIncomeTax)}</div>
       <div class="kt-cur">Total Expenses: <b>${fmt(r.totalExpenses)}</b></div>`;
   }
+  if (type === 'liquid') {
+    // Reconcile Total Income/Total Expenses down to Net Cash Flow, then
+    // show where that cash actually went — a surplus can mostly fill
+    // offsets rather than reach liquid, and a shortfall can be absorbed
+    // by offsets/shares/super before liquid is touched. Sale proceeds and
+    // offset sweeps bypass Total Income/Expenses entirely, so they're
+    // shown as their own separate lines in the balance walk below.
+    // fmt() always takes the absolute value, so quantities that can go
+    // negative (a one-off expense, Net Cash Flow itself) need the sign
+    // put back manually or the equation would silently read wrong.
+    const signed = v => (v < 0 ? '-' : '') + fmt(v);
+    const cashLine = r.netCash >= 0
+      ? `Surplus → Offsets Filled ${fmt(r.offsetsFilled)} + Liquid Overflow ${fmt(r.liquidOverflow)}`
+      : `Shortfall of ${fmt(-r.netCash)} covered by → Liquid ${fmt(r.liquidDrawn)} + Offsets ${fmt(r.offsetsDrawn)}`
+        + (r.autoSellNet ? ` + Shares Sold (net) ${fmt(r.autoSellNet)}` : '')
+        + (r.superDrawn ? ` + Super ${fmt(r.superDrawn)}` : '')
+        + (r.unfundedShortfall > 0.01 ? ` + Unfunded ${fmt(r.unfundedShortfall)}` : '');
+    return `<div class="kt-title">Liquid Savings — ${year}</div>
+      <div class="kt-expr">Start ${fmt(r.liquidStart)} + Sale Proceeds ${fmt(r.scheduledSaleProceeds)} + Offset Sweep ${fmt(r.offsetSweep)} + Liquid Overflow ${fmt(r.liquidOverflow)} − Liquid Drawn ${fmt(r.liquidDrawn)} + Growth ${signed(r.liquidGrowth)}</div>
+      <div class="kt-cur">Liquid Savings: <b>${fmt(r.liquid)}</b></div>
+      <div class="kt-raw" style="margin-top:6px">Net Cash Flow = Total Income ${fmt(r.totalIncome)} − Total Expenses ${fmt(r.totalExpenses)} + CGT Paid ${fmt(r.cgtPaid)} + Savings Top-Up ${fmt(r.savingsTopUp)}${r.oneOff ? ' + One-off '+signed(r.oneOff) : ''} = ${signed(r.netCash)}</div>
+      <div class="kt-raw" style="margin-top:4px">${cashLine}</div>`;
+  }
   return null;
 }
 function showFireCalc(el, year, type) {
@@ -2352,6 +2408,7 @@ function showFireCalc(el, year, type) {
   const html = fireRowTooltipHtml(year, type);
   if (!tip || !html) return;
   tip.innerHTML = html;
+  tip.classList.toggle('wide', type === 'liquid');
   tip.classList.add('show');
   positionKpiTooltip(el, tip);
 }
