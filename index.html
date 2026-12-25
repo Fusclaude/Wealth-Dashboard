@@ -1656,6 +1656,11 @@ function getFireLeverRow() {
     // person's figure is saved individually.
     johnSalaryAfterTax: last.johnSalaryAfterTax != null ? last.johnSalaryAfterTax : (last.salaryAfterTax||0)/2,
     rheaSalaryAfterTax: last.rheaSalaryAfterTax != null ? last.rheaSalaryAfterTax : (last.salaryAfterTax||0)/2,
+    // Gross (pre-tax) salary, read straight from the Add page like the
+    // after-tax figures above — super contributions are calculated from
+    // this, not from the after-tax salary.
+    johnGrossSalary: last.johnGrossSalary || 0,
+    rheaGrossSalary: last.rheaGrossSalary || 0,
     johnSuperContribPct: fireLevers.johnSuperContribPct,
     rheaSuperContribPct: fireLevers.rheaSuperContribPct,
     fireNumber,
