@@ -1015,7 +1015,10 @@ tr:nth-child(even) td { background: #192433; }
 
   <div class="card">
     <div class="card-title">Asset &amp; Loan Breakdown</div>
-    <p style="font-size:.7rem;color:var(--txt3);margin-bottom:10px">Each component of Net Worth, including Super shown separately (it's locked until 60 — see above), so you can check which piece is driving the projection against the table below. Split one-per-series (rather than one combined chart) so each can show its own Monte Carlo range when Return/Inflation Volatility are set — a darker 10th-90th percentile band tapering out to a lighter 1st-99th percentile band around the projected line.</p>
+    <p style="font-size:.7rem;color:var(--txt3);margin-bottom:10px">Each component of Net Worth, including Super shown separately (it's locked until 60 — see above), so you can check which piece is driving the projection against the table below. Combined view below for an at-a-glance comparison (median/projected lines only — 6 series' worth of Monte Carlo bands overlapping on one chart would be unreadable); separated into one mini-chart per series underneath so each can show its own Monte Carlo range when Return/Inflation Volatility are set — a darker 10th-90th percentile band tapering out to a lighter 1st-99th percentile band around the projected line.</p>
+    <div style="font-size:.7rem;color:var(--txt2);margin-bottom:4px;font-weight:600">Combined</div>
+    <div class="chart-box" style="height:220px;margin-bottom:16px"><canvas id="ch-fire-bd-combined"></canvas></div>
+    <div style="font-size:.7rem;color:var(--txt2);margin-bottom:4px;font-weight:600">Separated (with Monte Carlo range)</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div><div style="font-size:.68rem;color:var(--txt2);margin-bottom:4px;text-align:center">Property</div><div class="chart-box" style="height:150px"><canvas id="ch-fire-bd-property"></canvas></div></div>
       <div><div style="font-size:.68rem;color:var(--txt2);margin-bottom:4px;text-align:center">Shares</div><div class="chart-box" style="height:150px"><canvas id="ch-fire-bd-shares"></canvas></div></div>
@@ -2428,6 +2431,7 @@ function renderFireProjection() {
     if (banner) banner.style.display = 'none';
     if (statsEl) statsEl.innerHTML = '';
     destroyChart('ch-fire-proj');
+    destroyChart('ch-fire-bd-combined');
     FIRE_BREAKDOWN_SERIES.forEach(([,key]) => destroyChart('ch-fire-bd-'+key));
     destroyChart('ch-fire-cashflow');
     const tbl = document.getElementById('fire-table-wrap');
@@ -2503,6 +2507,27 @@ const FIRE_BREAKDOWN_SERIES = [
 
 function renderFireBreakdownChart(sim, mc) {
   const labels = sim.rows.map(r => 'Age '+r.age);
+
+  // Combined: all 6 series as plain lines on one chart for an at-a-glance
+  // comparison — deliberately median/projected lines only, no Monte Carlo
+  // bands, since 6 series' worth of overlapping bands on one chart would
+  // be unreadable clutter (that's what the separated mini-charts below
+  // are for).
+  destroyChart('ch-fire-bd-combined');
+  const combinedEl = document.getElementById('ch-fire-bd-combined');
+  if (combinedEl) {
+    CHARTS['ch-fire-bd-combined'] = new Chart(combinedEl, {
+      type: 'line',
+      data: { labels, datasets: FIRE_BREAKDOWN_SERIES.map(([label, key, color]) => ({
+        label, data: sim.rows.map(r=>r[key]), borderColor: color, backgroundColor: color+'22',
+        fill: false, tension: .3, pointRadius: 0, borderWidth: 2
+      })) },
+      options: baseOpts()
+    });
+  }
+
+  // Separated: one mini-chart per series, each with its own Monte Carlo
+  // fan when volatility is set.
   FIRE_BREAKDOWN_SERIES.forEach(([label, key, color]) => {
     const chartId = 'ch-fire-bd-' + key;
     destroyChart(chartId);
