@@ -1009,7 +1009,7 @@ tr:nth-child(even) td { background: #192433; }
 
   <div class="card">
     <div class="card-title">Projected Net Worth (with levers &amp; sales)</div>
-    <p style="font-size:.7rem;color:var(--txt3);margin-bottom:10px">Liquid savings and super grow at Expected Return; properties at Property Growth Rate; shares at Share Growth Rate. Work income, dividends and each property's own rent (escalating at Rental Increase Rate) all count as income; expenses, loan repayments and one-offs count as outflows. In a <strong>surplus</strong> year, the extra first tops up your loan offsets (highest-rate loan first) to cut interest, then spills into liquid savings. In a <strong>shortfall</strong> year, liquid savings is drawn first, then offsets (lowest-rate loan first), then — if "Auto-sell shares" is on — just enough shares net of CGT, then super — <strong>each person's own 50% share unlocks the moment they individually turn 60</strong>, regardless of the other partner's age, so a shortfall can tap half the pool before both of you reach 60. A shortfall before either of you turns 60 must come from savings, offsets or shares, and funds are considered run out even if super still has a balance. When a loan is fully paid off, its offset sweeps into liquid savings. Scheduled sales pay CGT (none for a main residence like Ben Nevis), then pay off their linked loan, with the remainder to liquid savings. Work income and Gross Salary are tracked per person and stop only when that person individually retires, so "Either retires" correctly keeps crediting the partner still working; Super Contribution Rate applies <strong>only to each person's own gross salary</strong> (never to dividends, rent, or anyone else's income) over the same period. Income Tax is calculated automatically each year from real AU tax brackets, using each person's gross salary plus a 50/50 split of net investment income (dividends + net rental profit/loss after running costs and deductible loan interest) — see the Income Tax column for the full breakdown.</p>
+    <p style="font-size:.7rem;color:var(--txt3);margin-bottom:10px">Liquid savings and super grow at Expected Return; properties at Property Growth Rate; shares at Share Growth Rate. Work income, dividends and each property's own rent (escalating at Rental Increase Rate) all count as income; expenses, loan repayments and one-offs count as outflows. In a <strong>surplus</strong> year, the extra first tops up your loan offsets (highest-rate loan first) to cut interest, then spills into liquid savings. In a <strong>shortfall</strong> year, liquid savings is drawn first, then offsets (lowest-rate loan first), then — if "Auto-sell shares" is on — just enough shares net of CGT, then super — <strong>each person's own 50% share unlocks the moment they individually turn 60</strong>, regardless of the other partner's age, so a shortfall can tap half the pool before both of you reach 60. A shortfall before either of you turns 60 must come from savings, offsets or shares, and funds are considered run out even if super still has a balance. When a loan is fully paid off, its offset sweeps into liquid savings. Scheduled sales pay CGT (none for a main residence like Ben Nevis), then pay off their linked loan, with the remainder to liquid savings. Work income and Gross Salary are tracked per person and stop only when that person individually retires, so "Either retires" correctly keeps crediting the partner still working; Super Contribution Rate applies <strong>only to each person's own gross salary</strong> (never to dividends, rent, or anyone else's income) over the same period. Income Tax is calculated automatically each year from real AU tax brackets, using each person's gross salary plus a 50/50 split of net investment income (dividends + net rental profit/loss after running costs and deductible loan interest) — see the Income Tax column for the full breakdown. <strong>Youngest Retirement (Together)</strong> below scans forward year by year from today, retiring John and Rhea in the same calendar year each time (so Rhea needn't be the same age as John, just the same number of years from now), and reports the first age that combination doesn't run out of money over the next 60 years — every other lever stays exactly as currently set, so it answers "how early could we both stop working at once, given everything else as it is right now."</p>
     <div class="chart-box" style="height:200px"><canvas id="ch-fire-proj"></canvas></div>
   </div>
 
@@ -2388,6 +2388,27 @@ function buildFanDatasets(band, detData, color, label) {
 // something to fill to, not as series anyone needs to read.
 function fanLegendFilter(item) { return item.text !== '__p99boundary' && item.text !== '__p1boundary'; }
 
+// Searches for the youngest age John and Rhea could retire TOGETHER (the
+// same calendar year — each still retires at their own current age plus
+// the same number of years from now, so they needn't be the same age as
+// each other) without running out of money over the full projection
+// horizon, holding every other lever exactly as currently set. A linear
+// scan from now outward rather than a binary search — retiring later is
+// almost always more conservative (more years saving, fewer drawing
+// down), but isn't *guaranteed* perfectly monotonic (the super access
+// age and the late-retirement spending step both introduce step changes
+// that could in principle make a slightly later retirement fail where an
+// earlier one didn't), so this just reports the first passing age found
+// scanning upward, which is what "youngest I could retire" actually means.
+function findYoungestRetirementAge(row, lastRow) {
+  const maxYearsOut = 60;
+  for (let y = 0; y <= maxYearsOut; y++) {
+    const testRow = { ...row, johnRetireAge: row.johnAge + y, rheaRetireAge: row.rheaAge + y };
+    const sim = simulateFireProjection(testRow, lastRow);
+    if (sim.fundsOutAge == null) return { johnAge: row.johnAge + y, rheaAge: row.rheaAge + y, yearsFromNow: y };
+  }
+  return null;
+}
 
 function updateLever(key, val) {
   getFireLeverRow();
@@ -2442,6 +2463,7 @@ function renderFireProjection() {
   const sim = simulateFireProjection(row, DATA[DATA.length-1]);
   lastFireSim = sim;
   const mc = runMonteCarlo(row, DATA[DATA.length-1], 60);
+  const youngest = findYoungestRetirementAge(row, DATA[DATA.length-1]);
 
   if (banner) {
     banner.style.display = 'block';
@@ -2465,6 +2487,9 @@ function renderFireProjection() {
       ['Funds Last Until', sim.fundsOutAge != null ? ("John's age "+sim.fundsOutAge) : `60+ yrs`, sim.fundsOutAge != null ? '#e74c3c' : '#27ae60'],
       ['FIRE Number (levers)', fmt(row.fireNumber), '#e67e22'],
     ];
+    stats.push(['Youngest Retirement (Together)',
+      youngest ? `John ${youngest.johnAge} / Rhea ${youngest.rheaAge}` : `Not within 60 yrs`,
+      youngest ? '#27ae60' : '#e74c3c']);
     if (mc) {
       const pct = Math.round(mc.successRate * 100);
       stats.push(['Monte Carlo Success Rate', `${pct}% (${Math.round(mc.successRate*mc.runs)}/${mc.runs} runs)`, pct >= 90 ? '#27ae60' : pct >= 70 ? '#e67e22' : '#e74c3c']);
